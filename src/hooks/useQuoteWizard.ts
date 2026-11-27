@@ -139,6 +139,10 @@ export function useQuoteWizard() {
   const previewLoaderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const addedToCartRef = useRef(false);
+  // Identifiant de l'analyse en cours : toute réponse d'une analyse dépassée
+  // (fichier retiré / remplacé pendant l'envoi d'un gros fichier) est ignorée,
+  // sinon elle écrasait le devis du nouveau fichier avec le nom de l'ancien.
+  const analysisRunRef = useRef(0);
   const apiBaseRef = useRef<string | null>(null);
 
   // Kept as refs mirroring the latest state so the pagehide listener (added
@@ -657,6 +661,11 @@ export function useQuoteWizard() {
     // unrelated part, so a fresh upload always starts from 100% again.
     setScalePct(100);
     setCommittedScalePct(100);
+    analysisRunRef.current++; // une analyse du fichier précédent devient obsolète
+    setAnalyzing(false);
+    setAnalysisReady(false);
+    setAnalysisError(null);
+    setQuote(null);
     setFileState(f);
     setFileError(null);
     trackEvent("Devis - fichier chargé");
@@ -710,6 +719,8 @@ export function useQuoteWizard() {
       previewHandleRef.current = null;
     }
     if (fileInputRef.current) fileInputRef.current.value = "";
+    analysisRunRef.current++; // annule (ignore) l'analyse en cours de l'ancien fichier
+    setAnalyzing(false);
     setFileState(null);
     setFileError(null);
     setSizeMm(null);
@@ -856,13 +867,16 @@ export function useQuoteWizard() {
     setAnalyzing(true);
     setAnalysisError(null);
     const targetFile = file;
+    const run = ++analysisRunRef.current;
+    const stale = () => analysisRunRef.current !== run || fileRef.current !== targetFile;
     const oriented = orientedModelPromiseRef.current ? await orientedModelPromiseRef.current : null;
-    if (fileRef.current !== targetFile) return; // superseded while awaiting orientation
+    if (stale()) return; // superseded while awaiting orientation
     const positions = oriented ? oriented.positions : null;
     const thinWallPromise = checkThinWalls(targetFile, positions);
     const clientSlice = await tryClientSlice(targetFile, positions);
+    if (stale()) return;
     const res = await api.submitQuote({
-      file,
+      file: targetFile,
       material,
       colorId,
       quality,
@@ -872,6 +886,12 @@ export function useQuoteWizard() {
       clientWeightG: clientSlice?.weightG,
       clientEstimatedTimeMin: clientSlice?.estimatedTimeMin,
     });
+    if (stale()) {
+      // Fichier retiré/remplacé pendant l'envoi : on jette ce devis orphelin.
+      const orphan = (res.data as { quote?: { id?: string } } | null)?.quote?.id;
+      if (res.ok && orphan && apiBaseRef.current) navigator.sendBeacon(apiBaseRef.current + "/quotes/" + orphan + "/discard");
+      return;
+    }
     if (!res.ok) {
       const messages: Record<string, string> = {
         quote_disabled: "Le devis instantané est momentanément indisponible.",
@@ -894,6 +914,7 @@ export function useQuoteWizard() {
       return;
     }
     await thinWallPromise;
+    if (stale()) return;
     setAnalyzing(false);
     setAnalysisReady(true);
     trackEvent("Devis - prix affiché");
