@@ -342,17 +342,18 @@ const faqs = [
     content: "";
     position: absolute;
     top: 0;
-    left: -60%;
+    left: 0;
     width: 40%;
     height: 100%;
     background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
-    transform: skewX(-20deg);
+    transform: translateX(-150%) skewX(-20deg);
+    will-change: transform;
     animation: lpShine 4.5s 2s ease-in-out infinite;
     pointer-events: none;
   }
   @keyframes lpShine {
-    0% { left: -60%; }
-    22%, 100% { left: 130%; }
+    0% { transform: translateX(-150%) skewX(-20deg); }
+    22%, 100% { transform: translateX(325%) skewX(-20deg); }
   }
   .lp-btn-label {
     position: relative;

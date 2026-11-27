@@ -54,9 +54,20 @@ export default function HomeHeader() {
       }
       setActiveNav((cur) => (cur === active ? cur : active));
     }
+    let raf = 0;
+    function onScroll() {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        updateActiveNav();
+      });
+    }
     updateActiveNav();
-    window.addEventListener("scroll", updateActiveNav, { passive: true });
-    return () => window.removeEventListener("scroll", updateActiveNav);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   // Menu "Guides" : le CSS l'ouvre déjà au survol et au focus clavier ; l'état

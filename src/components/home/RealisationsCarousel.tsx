@@ -24,6 +24,26 @@ const REAL_MAX = 6;
 const GAP = 32;
 const AUTO_MS = 3500;
 
+const CAROUSEL_CSS = `
+        .real-carousel { position: relative; padding: 0 32px; }
+        .real-clip { overflow: hidden; border-radius: 8px; }
+        .real-track { display: flex; margin-left: 6px; transition: transform .4s ease; will-change: transform; }
+        .real-slot { flex: none; box-sizing: border-box; }
+        .real-card { width: 100%; aspect-ratio: 4/5; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); position: relative; overflow: hidden; background: #0e0d0c; transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease; }
+        .real-card:hover { border-color: #ff5a3c; box-shadow: 0 12px 24px rgba(0,0,0,.35); transform: translateY(-3px); }
+        .real-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        .real-overlay { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px; background: linear-gradient(transparent, rgba(0,0,0,.88)); opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+        .real-overlay.show { opacity: 1; }
+        .real-label { font: 700 11px/1.3 'Space Grotesk',sans-serif; color: #fff; margin-bottom: 3px; }
+        .real-desc { font: 400 10px/1.5 'Inter',sans-serif; color: rgba(255,255,255,.85); }
+        .real-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #1e1c1a; border: 1px solid rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; color: #f3f1ec; font: 700 13px 'Inter',sans-serif; cursor: pointer; }
+        .real-nav.prev { left: 0; }
+        .real-nav.next { right: 0; }
+        .real-dots { display: flex; gap: 6px; justify-content: center; margin-top: 12px; }
+        .real-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.25); cursor: pointer; display: inline-block; }
+        .real-dot.active { background: #ff5a3c; }
+`;
+
 function cardsPerView(width: number) {
   if (width > 0 && width < 640) return 1;
   if (width > 0 && width < 900) return 2;
@@ -67,16 +87,45 @@ export default function RealisationsCarousel() {
     };
   }, []);
 
-  function startAuto() {
+  // Auto-défilement : actif seulement si le carrousel est visible, l'onglet
+  // affiché et l'utilisateur n'a pas demandé de mouvement réduit.
+  const inViewRef = useRef(true);
+  const reduceRef = useRef(false);
+  function stopAuto() {
     if (autoRef.current) clearInterval(autoRef.current);
+    autoRef.current = null;
+  }
+  function startAuto() {
+    stopAuto();
+    if (reduceRef.current || !inViewRef.current || document.hidden) return;
     autoRef.current = setInterval(() => {
       setIdx((i) => (hoveredRef.current === null ? (i + 1) % (REAL_MAX + 1) : i));
     }, AUTO_MS);
   }
   useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reduceRef.current = mq.matches;
+    const onMq = () => {
+      reduceRef.current = mq.matches;
+      startAuto();
+    };
+    const onVis = () => startAuto();
+    let io: IntersectionObserver | null = null;
+    if (window.IntersectionObserver && wrapRef.current) {
+      io = new IntersectionObserver((entries) => {
+        inViewRef.current = entries[entries.length - 1].isIntersecting;
+        startAuto();
+      });
+      io.observe(wrapRef.current);
+    }
+    mq.addEventListener("change", onMq);
+    document.addEventListener("visibilitychange", onVis);
     startAuto();
     return () => {
-      if (autoRef.current) clearInterval(autoRef.current);
+      stopAuto();
+      io?.disconnect();
+      mq.removeEventListener("change", onMq);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 
@@ -100,7 +149,7 @@ export default function RealisationsCarousel() {
               style={{ width: cardW > 0 ? `${cardW}px` : "calc((100% - 64px) / 3)", marginRight: `${GAP}px` }}
             >
               <div className="real-card" onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)}>
-                <img src={r.img} alt={r.label} className="real-img" decoding="async" />
+                <img src={r.img} alt={r.label} className="real-img" loading={i === 0 ? undefined : "lazy"} decoding="async" />
                 <div className={`real-overlay${hovered === i ? " show" : ""}`}>
                   <div className="real-label">{r.label}</div>
                   <div className="real-desc">{r.desc}</div>
@@ -122,25 +171,7 @@ export default function RealisationsCarousel() {
         ))}
       </div>
 
-      <style>{`
-        .real-carousel { position: relative; padding: 0 32px; }
-        .real-clip { overflow: hidden; border-radius: 8px; }
-        .real-track { display: flex; margin-left: 6px; transition: transform .4s ease; }
-        .real-slot { flex: none; box-sizing: border-box; }
-        .real-card { width: 100%; aspect-ratio: 4/5; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); position: relative; overflow: hidden; background: #0e0d0c; transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease; }
-        .real-card:hover { border-color: #ff5a3c; box-shadow: 0 12px 24px rgba(0,0,0,.35); transform: translateY(-3px); }
-        .real-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-        .real-overlay { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px; background: linear-gradient(transparent, rgba(0,0,0,.88)); opacity: 0; transition: opacity .25s ease; pointer-events: none; }
-        .real-overlay.show { opacity: 1; }
-        .real-label { font: 700 11px/1.3 'Space Grotesk',sans-serif; color: #fff; margin-bottom: 3px; }
-        .real-desc { font: 400 10px/1.5 'Inter',sans-serif; color: rgba(255,255,255,.85); }
-        .real-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #1e1c1a; border: 1px solid rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; color: #f3f1ec; font: 700 13px 'Inter',sans-serif; cursor: pointer; }
-        .real-nav.prev { left: 0; }
-        .real-nav.next { right: 0; }
-        .real-dots { display: flex; gap: 6px; justify-content: center; margin-top: 12px; }
-        .real-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.25); cursor: pointer; display: inline-block; }
-        .real-dot.active { background: #ff5a3c; }
-      `}</style>
+      <style>{CAROUSEL_CSS}</style>
     </div>
   );
 }

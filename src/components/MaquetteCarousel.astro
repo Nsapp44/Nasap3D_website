@@ -282,7 +282,7 @@ const posterOf = (m: Maquette) => m.posterWebp || (m.dir && m.elevs ? `${m.dir}/
         j++;
       }
       v.led.set(k, L);
-      if (v.led.size > 10) v.led.delete(v.led.keys().next().value); // petit cache : l'extraction est le seul coût
+      if (v.led.size > 36) v.led.delete(v.led.keys().next().value); // cache ~36 vues (~8 Ko chacune mesuré, < 10 Mo même au pire) : l'extraction est le seul coût
       return L;
     }
     function ledT(ms) {

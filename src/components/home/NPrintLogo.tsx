@@ -54,9 +54,20 @@ export default function NPrintLogo() {
       extruder.style.transform = `translate(${pt.x - 52.81}px, ${pt.y - 1.85}px)`;
     }
 
-    window.addEventListener("scroll", handleScroll, { passive: true });
+    let raf = 0;
+    function onScroll() {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        handleScroll();
+      });
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
     handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   return (

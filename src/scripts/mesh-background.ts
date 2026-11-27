@@ -129,7 +129,22 @@ function initMeshBackground() {
         drawTriangle(p2, p4, p3);
       }
     }
-    requestAnimationFrame(animate);
+    rafId = reduceMotion ? 0 : requestAnimationFrame(animate);
+  };
+
+  // Boucle en pause hors écran / onglet masqué ; une seule image si
+  // prefers-reduced-motion.
+  let rafId = 0;
+  let inView = true;
+  const reduceMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let reduceMotion = reduceMotionMq.matches;
+  const sync = () => {
+    const shouldRun = inView && !document.hidden && !reduceMotion;
+    if (shouldRun && !rafId) rafId = requestAnimationFrame(animate);
+    else if (!shouldRun && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
   };
 
   const isTouchViewport = () => window.matchMedia("(max-width: 900px)").matches;
@@ -149,7 +164,20 @@ function initMeshBackground() {
   container.addEventListener("mouseleave", onMouseLeave);
   window.addEventListener("resize", onResize);
   init();
-  animate();
+  if (reduceMotion) animate();
+  else rafId = requestAnimationFrame(animate);
+  document.addEventListener("visibilitychange", sync);
+  reduceMotionMq.addEventListener("change", (e) => {
+    reduceMotion = e.matches;
+    if (reduceMotion) animate();
+    sync();
+  });
+  if (window.IntersectionObserver) {
+    new IntersectionObserver((entries) => {
+      inView = entries[entries.length - 1].isIntersecting;
+      sync();
+    }).observe(container);
+  }
 
   // Astro does full page reloads (not client routing), so there's no
   // navigation-away cleanup to wire up here the way the React version
