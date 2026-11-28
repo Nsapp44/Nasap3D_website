@@ -143,6 +143,49 @@ export function useQuoteWizard() {
   // (fichier retiré / remplacé pendant l'envoi d'un gros fichier) est ignorée,
   // sinon elle écrasait le devis du nouveau fichier avec le nom de l'ancien.
   const analysisRunRef = useRef(0);
+  // Progression affichée (0 à 100) de la vérification du fichier (étape 1) puis
+  // de l'analyse (étape 3). Chaque étape a un plafond : sans mesure réelle, la
+  // valeur s'en approche doucement sans jamais le dépasser, et ne recule
+  // jamais. `progressRunRef` identifie le travail propriétaire de la barre :
+  // toute mise à jour d'un travail dépassé (fichier retiré ou remplacé,
+  // nouvelle analyse) est ignorée.
+  const [progress, setProgress] = useState<{ pct: number; stage: number }>({ pct: 0, stage: 0 });
+  const progressRef = useRef({ pct: 0, cap: 0, stage: 0 });
+  const progressRunRef = useRef(0);
+  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  function stopProgressTimer() {
+    if (progressTimerRef.current) clearInterval(progressTimerRef.current);
+    progressTimerRef.current = null;
+  }
+  function publishProgress() {
+    const pct = Math.floor(progressRef.current.pct);
+    const stage = progressRef.current.stage;
+    setProgress((prev) => (prev.pct === pct && prev.stage === stage ? prev : { pct, stage }));
+  }
+  function beginProgress(): number {
+    stopProgressTimer();
+    progressRef.current = { pct: 0, cap: 0, stage: 0 };
+    publishProgress();
+    return ++progressRunRef.current;
+  }
+  function advanceProgress(token: number, pct: number, cap: number, stage = 0) {
+    if (token !== progressRunRef.current) return; // travail dépassé
+    const p = progressRef.current;
+    p.pct = Math.max(p.pct, Math.min(100, pct));
+    p.cap = Math.max(p.pct, Math.min(100, cap));
+    p.stage = Math.max(p.stage, stage);
+    publishProgress();
+    if (p.pct >= 100) stopProgressTimer();
+    else if (!progressTimerRef.current) {
+      progressTimerRef.current = setInterval(() => {
+        const q = progressRef.current;
+        if (q.cap - q.pct < 0.05) return;
+        q.pct += (q.cap - q.pct) * 0.02;
+        publishProgress();
+      }, 500);
+    }
+  }
+  useEffect(() => stopProgressTimer, []);
   const apiBaseRef = useRef<string | null>(null);
 
   // Kept as refs mirroring the latest state so the pagehide listener (added
@@ -188,6 +231,7 @@ export function useQuoteWizard() {
   function runInGeometryWorker(
     fileBuffer: ArrayBuffer,
     ext: string,
+    onProgress?: (done: number, cap: number) => void,
   ): Promise<{ positions: Float32Array; manifold: boolean; consistentWinding: boolean }> {
     const worker = getGeometryWorker();
     const id = ++geometryRequestIdRef.current;
@@ -197,6 +241,12 @@ export function useQuoteWizard() {
         worker.removeEventListener("error", onError);
       }
       function onMessage(event: MessageEvent) {
+        // Message de progression (clé distincte de `id`, absente d'un ancien
+        // worker encore en cache : la barre avance alors par interpolation).
+        if (event.data.progressId === id) {
+          if (onProgress) onProgress(Number(event.data.progress) || 0, Number(event.data.progressCap) || 0);
+          return;
+        }
         if (event.data.id !== id) return; // a different, still-in-flight request
         cleanup();
         if (event.data.error) reject(new Error(event.data.error));
@@ -276,6 +326,8 @@ export function useQuoteWizard() {
   // doesn't make the work itself faster, just stops it from blocking
   // everything else meanwhile.
   function prepareOrientedModel(targetFile: File): Promise<OrientedModel | null> {
+    const progressToken = beginProgress();
+    advanceProgress(progressToken, 0, 8); // lecture du fichier : 0 à 8 %, le worker : 8 à 99 %
     setTooComplexWarning(false); // fresh per file — not derived from `result` below like the other warnings, since a null result also happens for unrelated reasons
     const promise = (async (): Promise<OrientedModel | null> => {
       try {
@@ -296,7 +348,11 @@ export function useQuoteWizard() {
         // rejection right at upload, not just a warning — so a flood of
         // genuinely broken files never even reaches a slice attempt,
         // client or server.
-        const { positions, manifold, consistentWinding } = await runInGeometryWorker(buffer, ext);
+        advanceProgress(progressToken, 8, 12);
+        const { positions, manifold, consistentWinding } = await runInGeometryWorker(buffer, ext, (done, cap) => {
+          if (fileRef.current !== targetFile) return;
+          advanceProgress(progressToken, 8 + 91 * done, 8 + 91 * cap);
+        });
         if (fileRef.current !== targetFile) return null;
         return { positions, manifold, consistentWinding };
       } catch (e) {
@@ -340,6 +396,7 @@ export function useQuoteWizard() {
       // worker-side check addition doesn't reintroduce this exact bug.
       setManifoldWarning(result ? result.manifold === false : false);
       setWindingWarning(result ? result.consistentWinding === false : false);
+      advanceProgress(progressToken, 100, 100);
       setOrientationLoading(false);
     });
     return promise;
@@ -662,6 +719,7 @@ export function useQuoteWizard() {
     setScalePct(100);
     setCommittedScalePct(100);
     analysisRunRef.current++; // une analyse du fichier précédent devient obsolète
+    beginProgress();
     setAnalyzing(false);
     setAnalysisReady(false);
     setAnalysisError(null);
@@ -720,6 +778,7 @@ export function useQuoteWizard() {
     }
     if (fileInputRef.current) fileInputRef.current.value = "";
     analysisRunRef.current++; // annule (ignore) l'analyse en cours de l'ancien fichier
+    beginProgress();
     setAnalyzing(false);
     setFileState(null);
     setFileError(null);
@@ -869,12 +928,21 @@ export function useQuoteWizard() {
     const targetFile = file;
     const run = ++analysisRunRef.current;
     const stale = () => analysisRunRef.current !== run || fileRef.current !== targetFile;
+    // Étapes affichées : 0 = lecture du fichier (0 à 5 %), 1 = analyse de la
+    // géométrie (5 à 70 %), 2 = calcul du prix (70 à 99 %), puis 100 %.
+    const progressToken = beginProgress();
+    const reportProgress = (pct: number, cap: number, stage: number) => {
+      if (!stale()) advanceProgress(progressToken, pct, cap, stage);
+    };
+    reportProgress(0, 5, 0);
     const oriented = orientedModelPromiseRef.current ? await orientedModelPromiseRef.current : null;
     if (stale()) return; // superseded while awaiting orientation
     const positions = oriented ? oriented.positions : null;
+    reportProgress(5, 70, 1);
     const thinWallPromise = checkThinWalls(targetFile, positions);
     const clientSlice = await tryClientSlice(targetFile, positions);
     if (stale()) return;
+    reportProgress(70, 99, 2);
     const res = await api.submitQuote({
       file: targetFile,
       material,
@@ -909,12 +977,14 @@ export function useQuoteWizard() {
       };
       const errKey = (res.data as { error?: string } | null)?.error;
       trackEvent("Devis - erreur analyse", { code: errKey || "inconnu" });
+      stopProgressTimer();
       setAnalyzing(false);
       setAnalysisError((errKey && messages[errKey]) || "Une erreur est survenue pendant l'analyse, réessayez.");
       return;
     }
     await thinWallPromise;
     if (stale()) return;
+    reportProgress(100, 100, 3);
     setAnalyzing(false);
     setAnalysisReady(true);
     trackEvent("Devis - prix affiché");
@@ -1019,6 +1089,7 @@ export function useQuoteWizard() {
     showDiscountInfo,
     setShowDiscountInfo,
     analyzing,
+    progress,
     analysisReady,
     analysisError,
     cartError,

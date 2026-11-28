@@ -34,6 +34,16 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,9
     Fine: "Couche 0,12 mm — plus de détails, surface plus lisse, délai plus long.",
   };
 
+  // Étapes de l'analyse (étape 3), dans l'ordre de useQuoteWizard.submitQuote.
+  const analysisStages = ["Lecture du fichier", "Analyse de la géométrie", "Calcul du prix"];
+  const progressPct = w.progress.pct;
+  const progressStage = Math.min(w.progress.stage, analysisStages.length - 1);
+  const progressBar = (label: string, valueText: string) => (
+    <div className="qw-progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} aria-valuetext={valueText}>
+      <div className="qw-progress-fill" style={{ transform: `scaleX(${progressPct / 100})` }} />
+    </div>
+  );
+
   const qty = w.qty;
   const q = w.quote;
   const unitPriceEuros = q ? q.unitPriceCents / 100 : 0;
@@ -149,7 +159,10 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,9
                     <div className="qw-scale-warning">⚠ À cette échelle, la pièce est trop fine sur un axe (moins de 0,4mm — la largeur mini d'une buse) pour être imprimée. Augmentez le pourcentage ou vérifiez le fichier.</div>
                   )}
                   {w.orientationLoading ? (
-                    <div className="qw-file-success">Vérification du fichier (orientation, géométrie)…</div>
+                    <div className="qw-verify">
+                      <div className="qw-file-success">Vérification du fichier (orientation, géométrie)… <span className="qw-progress-pct">{progressPct}&nbsp;%</span></div>
+                      {progressBar("Progression de la vérification du fichier", `${progressPct} %`)}
+                    </div>
                   ) : w.manifoldWarning ? (
                     <div className="qw-scale-warning">
                       ⚠ Ce fichier contient des erreurs de géométrie importantes (maillage non étanche) — impossible de continuer avec ce fichier tel quel.{" "}
@@ -337,7 +350,22 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,9
                 <div className="qw-loader-icon qw-loader-icon--large">
                   <PrinterLoaderIcon maskId="d2" />
                 </div>
-                <div className="qw-analyzing-text">Analyse de votre besoin en cours…</div>
+                <div className="qw-analyzing-text">Analyse de votre besoin en cours… <span className="qw-progress-pct">{progressPct}&nbsp;%</span></div>
+                {progressBar("Progression de l'analyse", `${progressPct} %, ${analysisStages[progressStage]}`)}
+                <ol className="qw-stages">
+                  {analysisStages.map((label, i) => {
+                    const done = i < w.progress.stage;
+                    const active = i === progressStage && !done;
+                    return (
+                      <li key={label} className={`qw-stage${done ? " done" : ""}${active ? " active" : ""}`} aria-current={active ? "step" : undefined}>
+                        <span className="qw-stage-dot" aria-hidden="true">{done ? "✓" : i + 1}</span>
+                        <span className="qw-stage-label">{label}</span>
+                        <span className="qw-stage-state">{done ? "Terminé" : active ? "En cours…" : "À venir"}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className="qw-sr-only" aria-live="polite">Étape {progressStage + 1} sur {analysisStages.length} : {analysisStages[progressStage]}</div>
                 <div className="qw-analyzing-hint">
                   Cela peut prendre 1 à 6 minutes selon la complexité de votre pièce — ce délai permet d'obtenir le prix le plus juste pour votre pièce.
                 </div>
@@ -478,6 +506,28 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,9
         .qw-analyzing { border: 1.5px dashed rgba(255,255,255,.25); border-radius: 8px; padding: 34px; text-align: center; }
         .qw-analyzing-text { font: 600 12px 'Inter',sans-serif; color: #f3f1ec; }
         .qw-analyzing-hint { font: 500 11.5px/1.5 'Inter',sans-serif; color: #f3f1ec; max-width: 420px; margin: 10px auto 0; }
+        .qw-progress-pct { font-variant-numeric: tabular-nums; color: #ff5a3c; white-space: nowrap; }
+        .qw-progress { height: 8px; max-width: 420px; margin: 12px auto 0; border-radius: 999px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.1); overflow: hidden; }
+        .qw-progress-fill { height: 100%; background: #ff5a3c; border-radius: 999px; transform-origin: left center; transition: transform .5s linear; }
+        .qw-verify { margin-top: 10px; }
+        .qw-verify .qw-progress { height: 6px; max-width: 260px; margin-top: 8px; }
+        .qw-stages { list-style: none; max-width: 420px; margin: 16px auto 0; padding: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+        .qw-stage { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; background: #161514; font: 500 12px 'Inter',sans-serif; color: rgba(255,255,255,.6); transition: border-color .2s ease, background-color .2s ease; }
+        .qw-stage.active { border-color: #ff5a3c; background: #201d1b; color: #f3f1ec; font-weight: 600; }
+        .qw-stage.done { color: #f3f1ec; }
+        .qw-stage-dot { flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); font: 600 10.5px/18px 'Inter',sans-serif; text-align: center; color: rgba(255,255,255,.6); }
+        .qw-stage.active .qw-stage-dot { border-color: #ff5a3c; color: #ff5a3c; }
+        .qw-stage.done .qw-stage-dot { background: #ff5a3c; border-color: #ff5a3c; color: #161514; }
+        .qw-stage-label { flex: 1 1 auto; min-width: 0; }
+        .qw-stage-state { flex: none; font: 500 11px 'Inter',sans-serif; color: rgba(255,255,255,.6); }
+        .qw-stage.active .qw-stage-state { color: #ff5a3c; }
+        .qw-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+        @media (prefers-reduced-motion: reduce) {
+          .qw-progress-fill, .qw-stage { transition: none; }
+        }
+        @media (max-width: 480px) {
+          .qw-analyzing { padding: 24px 14px; }
+        }
         .qw-loader-icon { margin: 0 auto 16px; color: #ff5a3c; }
         .qw-loader-icon--small { width: 40px; height: 40px; margin-bottom: 8px; --pl-nozzle-fill: #161514; }
         .qw-loader-icon--large { width: 64px; height: 64px; --pl-nozzle-fill: #1a1917; }

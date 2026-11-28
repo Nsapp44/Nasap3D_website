@@ -19,11 +19,21 @@ import { checkManifoldAndParts, checkWindingConsistent } from "/orientationSugge
 
 self.onmessage = async (event) => {
   const { id, fileBuffer, ext } = event.data;
+  // Progression pour la barre du devis : fraction faite (0..1) et plafond de
+  // l'étape en cours (la barre avance doucement vers ce plafond sans jamais le
+  // dépasser). Clé `progressId`, jamais `id` : `id` désigne la réponse finale
+  // (voir runInGeometryWorker, qui résout sa promesse sur ce champ).
+  const report = (progress, progressCap) => self.postMessage({ progressId: id, progress, progressCap });
   try {
-    const rawTriangles = await loadTriangles(fileBuffer, ext);
+    report(0, 0.4);
+    const rawTriangles = await loadTriangles(fileBuffer, ext, (f) => report(0.4 * f, 0.4));
+    report(0.4, 0.6);
     const triangles = await orientTriangles(rawTriangles);
+    report(0.6, 0.9);
     const { manifold } = checkManifoldAndParts(triangles);
+    report(0.9, 0.95);
     const consistentWinding = checkWindingConsistent(triangles);
+    report(0.95, 0.99);
     const positions = trianglesToPositions(triangles);
     self.postMessage({ id, positions, manifold, consistentWinding }, [positions.buffer]);
   } catch (e) {

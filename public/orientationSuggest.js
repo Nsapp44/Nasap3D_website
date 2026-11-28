@@ -31,7 +31,9 @@ const MAX_STL_TRIANGLES = 1_500_000;
 // Same detection heuristic as the server parser: check whether the binary
 // header's triangle count actually accounts for the rest of the file's
 // length.
-export function parseStlTriangles(buffer) {
+// onProgress (facultatif) : appelé avec une fraction 0..1 pendant la lecture
+// d'un STL binaire, pour la barre de progression du devis.
+export function parseStlTriangles(buffer, onProgress) {
   if (buffer.byteLength >= 84) {
     const view = new DataView(buffer);
     const count = view.getUint32(80, true);
@@ -39,16 +41,18 @@ export function parseStlTriangles(buffer) {
       if (count > MAX_STL_TRIANGLES) {
         throw new Error(`part_too_complex: binary STL has ${count} triangles, exceeds ${MAX_STL_TRIANGLES}`);
       }
-      return parseBinaryStl(view, count);
+      return parseBinaryStl(view, count, onProgress);
     }
   }
   return parseAsciiStl(new TextDecoder().decode(buffer));
 }
 
-function parseBinaryStl(view, count) {
+function parseBinaryStl(view, count, onProgress) {
   const triangles = [];
   let offset = 84;
+  const progressEvery = Math.max(1, Math.floor(count / 20));
   for (let i = 0; i < count; i++) {
+    if (onProgress && i % progressEvery === 0) onProgress(i / count);
     const v = [
       [view.getFloat32(offset + 12, true), view.getFloat32(offset + 16, true), view.getFloat32(offset + 20, true)],
       [view.getFloat32(offset + 24, true), view.getFloat32(offset + 28, true), view.getFloat32(offset + 32, true)],

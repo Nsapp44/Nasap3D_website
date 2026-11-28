@@ -34,10 +34,11 @@ export function isKiriSliceable(ext) {
 // threeMfLoader.js) — this also gives a single place to apply the print-
 // orientation suggestion before slicing (see below), instead of only doing
 // that server-side.
-export async function loadTriangles(fileBuffer, ext) {
+// onProgress (facultatif) : fraction 0..1 de la lecture, STL binaire seulement.
+export async function loadTriangles(fileBuffer, ext, onProgress) {
   if (ext === '.stl') {
     const { parseStlTriangles } = await import('/orientationSuggest.js');
-    return parseStlTriangles(fileBuffer);
+    return parseStlTriangles(fileBuffer, onProgress);
   }
 
   if (ext === '.obj') {
