@@ -16,6 +16,9 @@
 // free even for a large buffer).
 import { loadTriangles, orientTriangles, trianglesToPositions } from "/kiri-slicer.js";
 import { checkManifoldAndParts, checkWindingConsistent } from "/orientationSuggest.js";
+// Import d'espace de noms en plus : un /orientationSuggest.js plus ancien (sans
+// analyzeBinaryStl) ne doit pas empêcher ce worker de se charger.
+import * as orientationModule from "/orientationSuggest.js";
 
 self.onmessage = async (event) => {
   const { id, fileBuffer, ext } = event.data;
@@ -25,6 +28,13 @@ self.onmessage = async (event) => {
   // (voir runInGeometryWorker, qui résout sa promesse sur ce champ).
   const report = (progress, progressCap) => self.postMessage({ progressId: id, progress, progressCap });
   try {
+    // STL binaire : chemin rapide à tableaux plats (même résultat, voir
+    // analyzeBinaryStl). STL ASCII, OBJ et 3MF gardent le chemin ci-dessous.
+    const fast = ext === ".stl" && orientationModule.analyzeBinaryStl ? orientationModule.analyzeBinaryStl(fileBuffer, report) : null;
+    if (fast) {
+      self.postMessage({ id, positions: fast.positions, manifold: fast.manifold, consistentWinding: fast.consistentWinding }, [fast.positions.buffer]);
+      return;
+    }
     report(0, 0.4);
     const rawTriangles = await loadTriangles(fileBuffer, ext, (f) => report(0.4 * f, 0.4));
     report(0.4, 0.6);

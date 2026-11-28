@@ -383,3 +383,162 @@ export function applyRotation(triangles, rotateXDeg, rotateYDeg) {
   if (!rotateXDeg && !rotateYDeg) return triangles;
   return triangles.map((t) => ({ v: t.v.map((p) => rotatePoint(p, rotateXDeg, rotateYDeg)) }));
 }
+
+// Chemin rapide pour les STL binaires (gros fichiers) : même résultat, à
+// l'octet près, que parseStlTriangles -> suggestOrientation -> applyRotation ->
+// checkManifoldAndParts -> checkWindingConsistent -> trianglesToPositions, mais
+// sur des tableaux plats (aucun objet par triangle, aucune clé en chaîne de
+// caractères). Mesuré sur un tore fermé de 1,5 M de triangles : voir le
+// message du commit. Les calculs restent en double précision et dans le même
+// ordre que l'ancien chemin (les sommets tournés ne sont arrondis en Float32
+// qu'à l'écriture finale), pour que client et serveur continuent de choisir la
+// même orientation et de rendre les mêmes verdicts.
+// Rend null si le fichier n'est pas un STL binaire (STL ASCII : l'appelant
+// garde l'ancien chemin). onProgress(fraction 0..1, plafond de l'étape).
+export function analyzeBinaryStl(buffer, onProgress) {
+  if (buffer.byteLength < 84) return null;
+  const view = new DataView(buffer);
+  const count = view.getUint32(80, true);
+  if (84 + count * 50 !== buffer.byteLength) return null;
+  if (count > MAX_STL_TRIANGLES) {
+    throw new Error(`part_too_complex: binary STL has ${count} triangles, exceeds ${MAX_STL_TRIANGLES}`);
+  }
+  const report = onProgress || (() => {});
+  const progressEvery = Math.max(1, Math.floor(count / 20));
+
+  // 1. Lecture : 9 flottants par triangle, tels quels.
+  const pos = new Float32Array(count * 9);
+  for (let i = 0, o = 96, k = 0; i < count; i++, o += 50) {
+    if (i % progressEvery === 0) report((0.4 * i) / count, 0.4);
+    for (let j = 0; j < 36; j += 4) pos[k++] = view.getFloat32(o + j, true);
+  }
+  report(0.4, 0.6);
+
+  // 2. Orientation : le même échantillon (un triangle sur `stride`) que
+  // suggestOrientation prendrait lui-même sur la liste complète.
+  let rotateXDeg = 0, rotateYDeg = 0;
+  try {
+    const stride = count > MAX_SAMPLE_TRIANGLES ? Math.ceil(count / MAX_SAMPLE_TRIANGLES) : 1;
+    const sample = [];
+    for (let i = 0; i < count; i += stride) {
+      const b = i * 9;
+      sample.push({ v: [[pos[b], pos[b + 1], pos[b + 2]], [pos[b + 3], pos[b + 4], pos[b + 5]], [pos[b + 6], pos[b + 7], pos[b + 8]]] });
+    }
+    const suggestion = suggestOrientation(sample);
+    if (suggestion) {
+      rotateXDeg = suggestion.rotateXDeg;
+      rotateYDeg = suggestion.rotateYDeg;
+    }
+  } catch (e) {
+    console.warn('suggestOrientation failed, using as-uploaded', e);
+  }
+  report(0.6, 0.9);
+
+  // 3. Une seule passe : rotation (mêmes opérations que rotatePoint), volume
+  // signé (normales), aire, identifiant de sommet et arêtes (étanchéité).
+  const rotate = !!(rotateXDeg || rotateYDeg);
+  const xr = (rotateXDeg * Math.PI) / 180, yr = (rotateYDeg * Math.PI) / 180;
+  const cosX = Math.cos(xr), sinX = Math.sin(xr), cosY = Math.cos(yr), sinY = Math.sin(yr);
+  const r = new Float64Array(9);
+  const ids = new Int32Array(3);
+  let net = 0, gross = 0;
+
+  // Table de hachage à adressage ouvert : sommet arrondi à 1e-4 mm -> identifiant.
+  let tableSize = 1 << 16;
+  while (tableSize < count * 2) tableSize <<= 1;
+  let table = new Int32Array(tableSize).fill(-1);
+  let vertexKeys = new Float64Array(Math.max(1024, count) * 3);
+  let vertexCount = 0;
+  function slotOf(kx, ky, kz, mask) {
+    return (Math.imul(kx | 0, 73856093) ^ Math.imul(ky | 0, 19349663) ^ Math.imul(kz | 0, 83492791)) & mask;
+  }
+  function idOf(x, y, z) {
+    const kx = Math.round(x * 1e4), ky = Math.round(y * 1e4), kz = Math.round(z * 1e4);
+    let mask = table.length - 1;
+    let slot = slotOf(kx, ky, kz, mask);
+    for (;;) {
+      const id = table[slot];
+      if (id === -1) break;
+      const q = id * 3;
+      if (vertexKeys[q] === kx && vertexKeys[q + 1] === ky && vertexKeys[q + 2] === kz) return id;
+      slot = (slot + 1) & mask;
+    }
+    const id = vertexCount++;
+    if (id * 3 + 3 > vertexKeys.length) {
+      const grown = new Float64Array(vertexKeys.length * 2);
+      grown.set(vertexKeys);
+      vertexKeys = grown;
+    }
+    vertexKeys[id * 3] = kx; vertexKeys[id * 3 + 1] = ky; vertexKeys[id * 3 + 2] = kz;
+    table[slot] = id;
+    if (vertexCount * 2 > table.length) {
+      const bigger = new Int32Array(table.length * 2).fill(-1);
+      mask = bigger.length - 1;
+      for (let v = 0; v < vertexCount; v++) {
+        let s = slotOf(vertexKeys[v * 3], vertexKeys[v * 3 + 1], vertexKeys[v * 3 + 2], mask);
+        while (bigger[s] !== -1) s = (s + 1) & mask;
+        bigger[s] = v;
+      }
+      table = bigger;
+    }
+    return id;
+  }
+
+  // Une arête = (petit identifiant, grand identifiant) rangés dans un seul
+  // nombre exact (identifiants < 2^26, bien au-delà de 9 × MAX_STL_TRIANGLES).
+  const EDGE_BASE = 67108864;
+  const edges = new Float64Array(count * 3);
+  let edgeTotal = 0;
+
+  for (let i = 0; i < count; i++) {
+    if (i % progressEvery === 0) report(0.6 + (0.25 * i) / count, 0.9);
+    const b = i * 9;
+    for (let v = 0; v < 9; v += 3) {
+      let x = pos[b + v], y = pos[b + v + 1], z = pos[b + v + 2];
+      if (rotate) {
+        const y2 = y * cosX - z * sinX;
+        let z2 = y * sinX + z * cosX;
+        y = y2; z = z2;
+        const x2 = x * cosY + z * sinY;
+        z2 = -x * sinY + z * cosY;
+        x = x2; z = z2;
+      }
+      r[v] = x; r[v + 1] = y; r[v + 2] = z;
+    }
+    const a0 = r[0], a1 = r[1], a2 = r[2], b0 = r[3], b1 = r[4], b2 = r[5], c0 = r[6], c1 = r[7], c2 = r[8];
+    const vol = a0 * (b1 * c2 - b2 * c1) - a1 * (b0 * c2 - b2 * c0) + a2 * (b0 * c1 - b1 * c0);
+    net += vol;
+    gross += Math.abs(vol);
+    const ux = b0 - a0, uy = b1 - a1, uz = b2 - a2;
+    const wx = c0 - a0, wy = c1 - a1, wz = c2 - a2;
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    if (Math.sqrt(nx * nx + ny * ny + nz * nz) / 2 > DEGENERATE_AREA_MM2) {
+      ids[0] = idOf(a0, a1, a2);
+      ids[1] = idOf(b0, b1, b2);
+      ids[2] = idOf(c0, c1, c2);
+      for (let e = 0; e < 3; e++) {
+        const p = ids[e], q = ids[(e + 1) % 3];
+        edges[edgeTotal++] = p < q ? p * EDGE_BASE + q : q * EDGE_BASE + p;
+      }
+    }
+    for (let v = 0; v < 9; v++) pos[b + v] = r[v];
+  }
+  report(0.85, 0.99);
+
+  // 4. Étanchéité : une arête vue un nombre impair de fois est mauvaise.
+  let manifold = false;
+  if (edgeTotal > 0) {
+    const sorted = edges.subarray(0, edgeTotal).sort();
+    let distinct = 0, badEdges = 0;
+    for (let i = 0; i < edgeTotal; ) {
+      let j = i + 1;
+      while (j < edgeTotal && sorted[j] === sorted[i]) j++;
+      distinct++;
+      if ((j - i) % 2 !== 0) badEdges++;
+      i = j;
+    }
+    manifold = badEdges / distinct <= MAX_BAD_EDGE_FRACTION;
+  }
+  const consistentWinding = gross === 0 ? true : Math.abs(net) / gross >= MIN_WINDING_CONSISTENCY_RATIO;
+  return { positions: pos, manifold, consistentWinding };
+}
