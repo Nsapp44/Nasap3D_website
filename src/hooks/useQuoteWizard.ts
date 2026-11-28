@@ -985,6 +985,9 @@ export function useQuoteWizard() {
     await thinWallPromise;
     if (stale()) return;
     reportProgress(100, 100, 3);
+    // Laisse la barre afficher 100 % un court instant avant de passer au prix.
+    await new Promise((r) => setTimeout(r, 600));
+    if (stale()) return;
     setAnalyzing(false);
     setAnalysisReady(true);
     trackEvent("Devis - prix affiché");
