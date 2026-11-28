@@ -254,20 +254,28 @@ const posterOf = (m: Maquette) => m.posterWebp || (m.dir && m.elevs ? `${m.dir}/
       const G = sctx.getImageData(0, 0, LED_W, LED_H).data;
       // Pixels de lueur sans rang (bord de LED, halo) : ils prennent le rang du voisin classé le plus proche,
       // sinon ils s'allumaient tous d'un coup à la fin (scintillement différent d'une vue à l'autre).
+      // Même résultat qu'avant, mais on ne parcourt que les pixels de lueur sans rang (liste « todo »), sans copie du
+      // tableau entier ni tableau créé par pixel : l'extraction bloquait le fil principal (saccade à l'ouverture sur mobile).
       const RK = new Float32Array(LED_W * LED_H).fill(-1);
-      for (let p = 0; p < LED_W * LED_H; p++) if (R[p * 4 + 3]) RK[p] = R[p * 4] / 255;
-      for (let it = 0; it < 6; it++) {
-        const nx = RK.slice();
-        for (let y = 1; y < LED_H - 1; y++) for (let x = 1; x < LED_W - 1; x++) {
-          const p = y * LED_W + x;
-          if (RK[p] >= 0 || !G[p * 4 + 3]) continue;
-          let best = -1;
-          for (const q of [p - 1, p + 1, p - LED_W, p + LED_W, p - LED_W - 1, p - LED_W + 1, p + LED_W - 1, p + LED_W + 1]) {
-            if (RK[q] >= 0 && (best < 0 || RK[q] < best)) best = RK[q];
-          }
-          if (best >= 0) nx[p] = best;
+      let todo = [];
+      for (let p = 0; p < LED_W * LED_H; p++) {
+        if (R[p * 4 + 3]) RK[p] = R[p * 4] / 255;
+        else if (G[p * 4 + 3]) {
+          const x = p % LED_W, y = (p / LED_W) | 0;
+          if (x >= 1 && x < LED_W - 1 && y >= 1 && y < LED_H - 1) todo.push(p); // le bord n'était jamais propagé
         }
-        RK.set(nx);
+      }
+      const OFF = [-1, 1, -LED_W, LED_W, -LED_W - 1, -LED_W + 1, LED_W - 1, LED_W + 1];
+      for (let it = 0; it < 6 && todo.length; it++) {
+        const upP = [], upV = [], rest = [];
+        for (let i = 0; i < todo.length; i++) {
+          const p = todo[i];
+          let best = -1;
+          for (let k = 0; k < 8; k++) { const r = RK[p + OFF[k]]; if (r >= 0 && (best < 0 || r < best)) best = r; }
+          if (best >= 0) { upP.push(p); upV.push(best); } else rest.push(p);
+        }
+        for (let i = 0; i < upP.length; i++) RK[upP[i]] = upV[i];
+        todo = rest;
       }
       let n = 0;
       for (let p = 3; p < G.length; p += 4) if (G[p] && RK[(p - 3) >> 2] >= 0) n++;
