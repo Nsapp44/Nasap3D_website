@@ -492,6 +492,8 @@ export function useQuoteWizard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, material, colorId]);
 
+  useEffect(() => () => cancelThinWallWorkers(), [file]);
+
   function applyScalePreview() {
     if (!previewHandleRef.current || !sizeMm) return;
     previewHandleRef.current.setScale(effectiveScale());
@@ -499,6 +501,97 @@ export function useQuoteWizard() {
 
   function renderAnalysisPreview() {
     return renderInto(analysisPreviewRef, analysisPreviewHandleRef);
+  }
+
+  // Contrôle des parois fines hors du fil principal (thinWallWorker.js).
+  // Même algorithme et mêmes seuils que checkThinWallsMainThread (ci-dessous,
+  // gardé comme repli). N workers (THIN_WALL_WORKERS) se partagent les
+  // triangles ; chacun reçoit sa COPIE des positions (l'original sert aussi à
+  // Kiri et à l'aperçu : jamais transféré) et renvoie son aire fine ; on
+  // additionne ici et on compare au même seuil que l'ancien code.
+  const THIN_WALL_WORKERS = 1;
+  const THIN_WALL_TIMEOUT_MS = 60000;
+  const thinWallCancelRef = useRef<(() => void) | null>(null);
+
+  function cancelThinWallWorkers() {
+    const cancel = thinWallCancelRef.current;
+    thinWallCancelRef.current = null;
+    if (cancel) cancel();
+  }
+
+  // "done" = résultat connu (ou abandonné proprement) ; "fallback" = le worker
+  // n'a pas pu tourner (chargement, erreur), on refait sur le fil principal.
+  function runThinWallWorkers(targetFile: File, positions: Float32Array): Promise<"done" | "fallback"> {
+    return new Promise((resolve) => {
+      const triCount = positions.length / 9;
+      const scale = effectiveScale() || 1;
+      let totalAreaMm2 = 0;
+      for (let i = 0; i < triCount; i++) {
+        const o = i * 9;
+        const ux = positions[o + 3] - positions[o], uy = positions[o + 4] - positions[o + 1], uz = positions[o + 5] - positions[o + 2];
+        const vx = positions[o + 6] - positions[o], vy = positions[o + 7] - positions[o + 1], vz = positions[o + 8] - positions[o + 2];
+        totalAreaMm2 += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+      }
+      totalAreaMm2 *= scale * scale;
+      const minThinAreaMm2 = Math.max(20, totalAreaMm2 * 0.01);
+
+      const cores = typeof navigator !== "undefined" && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 2;
+      const n = Math.max(1, Math.min(THIN_WALL_WORKERS, cores - 1, triCount));
+      const workers: Worker[] = [];
+      let settled = false;
+      let pending = n;
+      let thinSum = 0;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+
+      const finish = (outcome: "done" | "fallback") => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        if (thinWallCancelRef.current === cancel) thinWallCancelRef.current = null;
+        workers.forEach((w) => w.terminate());
+        resolve(outcome);
+      };
+      const cancel = () => finish("done");
+      thinWallCancelRef.current = cancel;
+      // Jamais bloquer la barre de progression : au pire, pas d'avertissement.
+      timer = setTimeout(() => finish("done"), THIN_WALL_TIMEOUT_MS);
+
+      try {
+        for (let k = 0; k < n; k++) {
+          const start = Math.floor((triCount * k) / n);
+          const end = Math.floor((triCount * (k + 1)) / n);
+          const w = new Worker(new URL("/thinWallWorker.js", window.location.origin), { type: "module" });
+          workers.push(w);
+          w.onmessage = (ev: MessageEvent) => {
+            if (settled) return;
+            if (fileRef.current !== targetFile) return finish("done"); // superseded by a newer upload
+            const data = ev.data as { thinAreaMm2?: number; error?: string };
+            if (data.error || typeof data.thinAreaMm2 !== "number") return finish("fallback");
+            thinSum += data.thinAreaMm2;
+            if (thinSum >= minThinAreaMm2) {
+              setThinWallWarning(true);
+              return finish("done");
+            }
+            if (--pending === 0) finish("done");
+          };
+          w.onerror = () => finish("fallback");
+          w.onmessageerror = () => finish("fallback");
+          const copy = positions.slice();
+          w.postMessage({ id: k, positions: copy, scale, start, end, minThinAreaMm2 }, [copy.buffer]);
+        }
+      } catch {
+        finish("fallback");
+      }
+    });
+  }
+
+  async function checkThinWalls(targetFile: File, positions: Float32Array | null) {
+    if (!positions || positions.length === 0) return;
+    cancelThinWallWorkers();
+    const outcome = await runThinWallWorkers(targetFile, positions);
+    if (outcome === "fallback" && fileRef.current === targetFile) {
+      await checkThinWallsMainThread(targetFile, positions);
+    }
   }
 
   // Best-effort, approximate. Casts a ray inward from every triangle's
@@ -519,7 +612,7 @@ export function useQuoteWizard() {
   // the whole mesh. With a real BVH each query is ~O(log n), so the sample
   // cap is gone — every triangle gets tested now, the same accuracy
   // improvement for free.
-  async function checkThinWalls(targetFile: File, positions: Float32Array | null) {
+  async function checkThinWallsMainThread(targetFile: File, positions: Float32Array | null) {
     if (!positions || positions.length === 0) return;
     try {
       const THREE = await dynamicImport("/vendor/three/three.module.min.js");
