@@ -509,7 +509,7 @@ export function useQuoteWizard() {
   // triangles ; chacun reçoit sa COPIE des positions (l'original sert aussi à
   // Kiri et à l'aperçu : jamais transféré) et renvoie son aire fine ; on
   // additionne ici et on compare au même seuil que l'ancien code.
-  const THIN_WALL_WORKERS = 1;
+  const THIN_WALL_WORKERS = 4;
   const THIN_WALL_TIMEOUT_MS = 60000;
   const thinWallCancelRef = useRef<(() => void) | null>(null);
 
