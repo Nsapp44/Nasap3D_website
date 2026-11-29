@@ -6,6 +6,7 @@ import { useCart } from "../hooks/useCart";
 // not the whole header.
 export default function CartBadge() {
   const { cart } = useCart();
-  const count = cart.lines.reduce((n, l) => n + l.qty, 0);
+  // Tolère une réponse /api/cart inattendue (pas de `lines`) au lieu de planter.
+  const count = (cart?.lines ?? []).reduce((n, l) => n + l.qty, 0);
   return <span className="cart-count">{count}</span>;
 }
