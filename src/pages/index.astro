@@ -215,6 +215,8 @@ const jsonLd = {
     <div class="section-inner">
       <div class="seo-text">
         <h2 class="seo-title">Impression 3D sur mesure, à l'unité ou en série</h2>
+        <details class="seo-fold">
+          <summary><span>Tout savoir sur notre atelier</span></summary>
         <p class="seo-intro">Nasap3D est un atelier d'impression 3D en France, installé à Nantes depuis 2022. Déposez votre fichier sur le devis instantané, nous livrons partout en France. Nous fabriquons des pièces sur mesure pour les particuliers, les artisans, les entreprises et les architectes&nbsp;: pièce de remplacement introuvable, prototype, support technique, petite série ou maquette.</p>
         <div class="seo-grid">
           <div class="seo-card">
@@ -246,6 +248,7 @@ const jsonLd = {
             <img src="/assets/nasap-shop-symbole.svg" width="100" height="60" alt="Nasap Shop" style="height:48px;width:auto" />
           </a>
         </div>
+        </details>
       </div>
     </div>
   </div>
@@ -454,6 +457,15 @@ const jsonLd = {
   .seo-section {
     padding-top: 0;
   }
+  .seo-fold { margin-top: 4px; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; background: #1a1917; padding: 0 20px; }
+  .seo-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; font: 500 14px/1.4 "Inter", sans-serif; color: rgba(255,255,255,0.75); }
+  .seo-fold > summary::-webkit-details-marker { display: none; }
+  .seo-fold > summary::after { content: "+"; font-size: 20px; color: #ff5a3c; transition: transform .25s; }
+  .seo-fold[open] > summary::after { transform: rotate(45deg); }
+  .seo-fold > summary:hover { color: #fff; }
+  .seo-fold > summary:focus-visible { outline: 2px solid #ff5a3c; outline-offset: 2px; border-radius: 8px; }
+  .seo-fold[open] { padding-bottom: 8px; }
+  @media (prefers-reduced-motion: reduce) { .seo-fold > summary::after { transition: none; } }
   .seo-title {
     font: 700 22px/1.25 "Space Grotesk", sans-serif;
     color: #f3f1ec;

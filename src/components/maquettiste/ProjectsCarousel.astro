@@ -493,6 +493,8 @@ const ledJson = JSON.stringify(MAQUETTES.filter((m) => m.enabled && m.led).map((
   const flipFrom = (rect) => {
     const to = dlg.getBoundingClientRect();
     if (RM.matches || !rect || !dlg.animate) { dlg.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 150 }); return; }
+    // Mobile (fiche plein écran) : pas de FLIP, un simple fondu + léger glissement, contenu visible d'emblée (évite fond vide + saccade)
+    if (innerWidth <= 640) { dlg.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }); return; }
     const sx = rect.width / to.width, sy = rect.height / to.height;
     const dx = rect.left - to.left, dy = rect.top - to.top;
     dlg.animate([
@@ -589,7 +591,7 @@ const ledJson = JSON.stringify(MAQUETTES.filter((m) => m.enabled && m.led).map((
   const close = (fromPop = false) => {
     if (!dlg || !dlg.open || closing) return;
     closing = true; viewerStop();
-    const a = (!RM.matches && dlg.animate) ? dlg.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: 180, easing: 'ease-in' }) : null;
+    const a = (!RM.matches && dlg.animate) ? dlg.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: innerWidth <= 640 ? 120 : 180, easing: 'ease-in' }) : null;
     const done = () => dlg.close();
     a ? a.finished.then(done, done) : done();
     if (fromPop) pushed = false; else unpush();
