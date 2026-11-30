@@ -4,6 +4,7 @@ import { useAdminAuth } from "../../hooks/useAdminAuth";
 import NavAuthIcon from "../NavAuthIcon";
 import AlertCenter from "./AlertCenter";
 import OrdersTab from "./OrdersTab";
+import MonthStats from "./MonthStats";
 import StockTab from "./StockTab";
 import ShippingTab from "./ShippingTab";
 import QuoteBuilderTab from "./QuoteBuilderTab";
@@ -188,6 +189,7 @@ export default function AdminPage() {
             </div>
           </div>
 
+          <MonthStats />
           {tab === "orders" && <OrdersTab focus={orderFocus} onClearFocus={() => setOrderFocus(null)} />}
           {tab === "stock" && <StockTab settings={settings} onSettingsSaved={loadSettings} />}
           {tab === "shipping" && <ShippingTab />}

@@ -16,6 +16,7 @@ import {
   MAX_FALLBACK_SLICE_TRIANGLES,
 } from "../../../lib/server/kiriSlicer";
 import { computePrice } from "../../../lib/server/pricing";
+import { toTtc } from "../../../lib/vat";
 import { applyTransform, suggestOrientation } from "../../../lib/server/orientation";
 import { enforceRateLimit, checkRateLimit, clientIp } from "../../../lib/api/rateLimit";
 import { acquireUploadSlot, acquireFallbackSliceSlot, estimateUploadWeightMB } from "../../../lib/server/concurrencyGuard";
@@ -122,8 +123,9 @@ function quotePublicView(
     volumeCm3: q.volumeCm3,
     weightG: q.weightG,
     estimatedTimeMin: q.estimatedTimeMin,
-    unitPriceCents: q.unitPriceCents,
-    totalPriceCents: q.totalPriceCents,
+    // Stocké HT en base ; le client voit du TTC (converti une seule fois ici).
+    unitPriceCents: q.unitPriceCents == null ? null : toTtc(q.unitPriceCents),
+    totalPriceCents: q.totalPriceCents == null ? null : toTtc(q.totalPriceCents),
     discountPct,
     status: q.status,
   };

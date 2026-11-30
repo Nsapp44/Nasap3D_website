@@ -8,6 +8,7 @@ import { QuoteDocument, type QuotePdfData } from "./QuoteDocument";
 // here rather than re-implemented so a manual devis quantity discount can
 // never silently drift from what a real online order would get.
 import { discountForQty } from "../../lib/server/pricing";
+import { toTtc } from "../../lib/vat";
 
 // Full descriptive text printed on the PDF differs from the short label
 // shown in the dropdown for two of these (the admin's own words, verbatim).
@@ -333,7 +334,9 @@ export default function QuoteBuilderTab() {
     if (editingId === id) resetForm();
   }
 
+  // Prix saisis HT : totalCents = total HT ; TTC = somme des toTtc par ligne, TVA = TTC - HT.
   const totalCents = useMemo(() => items.reduce((sum, it) => sum + it.priceCents, 0), [items]);
+  const totalTtcCents = useMemo(() => items.reduce((sum, it) => sum + toTtc(it.priceCents), 0), [items]);
 
   const [generating, setGenerating] = useState(false);
 
@@ -527,7 +530,7 @@ export default function QuoteBuilderTab() {
           )}
 
           <div className="form-field">
-            <span className="field-label">{service.isPrint ? "Prix TTC (avant remise)" : isCustom ? "Prix unitaire TTC" : "Prix TTC"}</span>
+            <span className="field-label">{service.isPrint ? "Prix HT (avant remise)" : isCustom ? "Prix unitaire HT" : "Prix HT"}</span>
             <input value={priceDraft} onChange={(e) => setPriceDraft(e.target.value)} className="field-input" placeholder="0,00 €" />
           </div>
         </div>
@@ -599,9 +602,19 @@ export default function QuoteBuilderTab() {
       </div>
 
       {items.length > 0 && (
-        <div className="quote-total-row">
-          <span>Total TTC</span>
-          <span className="quote-total-value">{eur(totalCents)}</span>
+        <div className="quote-total-block">
+          <div className="quote-total-row quote-total-sub">
+            <span>Total HT</span>
+            <span>{eur(totalCents)}</span>
+          </div>
+          <div className="quote-total-row quote-total-sub">
+            <span>TVA 20 %</span>
+            <span>{eur(totalTtcCents - totalCents)}</span>
+          </div>
+          <div className="quote-total-row">
+            <span>Total TTC</span>
+            <span className="quote-total-value">{eur(totalTtcCents)}</span>
+          </div>
         </div>
       )}
 
@@ -653,6 +666,9 @@ export default function QuoteBuilderTab() {
         .btn-close:hover { border-color: rgba(255,90,60,.5); color: #ff8a70; background: rgba(255,90,60,.08); }
         .quote-total-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding: 14px 20px; border-radius: 10px; background: #1a1917; border: 1px solid rgba(255,255,255,.1); font: 600 13px 'Space Grotesk',sans-serif; color: #f3f1ec; }
         .quote-total-value { color: #ff5a3c; font-size: 16px; }
+        .quote-total-block .quote-total-row { margin-top: 8px; }
+        .quote-total-block .quote-total-row:first-child { margin-top: 16px; }
+        .quote-total-sub { font-weight: 500; font-size: 12.5px; color: #c9c5bd; padding-top: 10px; padding-bottom: 10px; }
         .msg-err { font: 500 11.5px 'Inter',sans-serif; color: #ff8a70; margin-top: 12px; }
 
         @media (max-width: 640px) {

@@ -1,6 +1,7 @@
 import { useQuoteWizard } from "../../hooks/useQuoteWizard";
 import PrinterLoaderIcon from "../PrinterLoaderIcon";
 import { trackEvent } from "../../lib/analytics";
+import { splitVat } from "../../lib/vat";
 
 // Ported 1:1 from Devis Instantane.dc.html's configurator (also embedded on
 // Home, see Phase 8) — the wizard box only; the surrounding hero/advice/FAQ
@@ -9,7 +10,7 @@ import { trackEvent } from "../../lib/analytics";
 // de fichier STL ?" cards under the drop zone; the Home embed leaves it off.
 // floorLabel: the admin floor price (getPublicPricing) — the 8 g PLA example
 // is below the floor, so its real price IS the floor.
-export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,90 €" }: { showNoFileCards?: boolean; floorLabel?: string }) {
+export default function QuoteWizard({ showNoFileCards = false, floorLabel = "10,68 €" }: { showNoFileCards?: boolean; floorLabel?: string }) {
   const w = useQuoteWizard();
 
   const railStep = (n: number, label: string) => {
@@ -50,6 +51,8 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,9
   const rawTotal = unitPriceEuros * qty;
   const pct = q ? q.discountPct : w.discountFor(qty);
   const finalTotal = q ? q.totalPriceCents / 100 : 0;
+  // L'API renvoie déjà du TTC ; on ne fait que déduire la part de TVA pour l'affichage.
+  const vatSplit = splitVat(q ? q.totalPriceCents : 0);
   const scaleTooLarge = !!w.sizeMm && !w.scaleFitsPrinter();
   const scaleTooThin = !!w.sizeMm && w.scalePartTooThin();
   const sizeLabel = w.sizeMm
@@ -205,7 +208,7 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,9
                       </div>
                       <div className="qw-ex-card">
                         <p className="qw-ex-what">Exemple · cube de 60 mm en PETG, 149 g</p>
-                        <p className="qw-ex-price">23,75 €</p>
+                        <p className="qw-ex-price">28,50 €</p>
                       </div>
                       <div className="qw-ex-card qw-ex-card--hl">
                         <p className="qw-ex-title">Pas de fichier STL ?</p>
@@ -409,6 +412,7 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,9
                   <span className="qw-price-ttc">TTC</span>
                   {pct > 0 && <span className="qw-discount-badge">−{pct}%</span>}
                 </div>
+                {q && <div className="qw-price-vat">dont TVA 20&nbsp;% : {(vatSplit.vat / 100).toFixed(2)} € (soit {(vatSplit.ht / 100).toFixed(2)} € HT)</div>}
               </div>
               <div onClick={w.addToCart} className="qw-add-btn">Ajouter au panier</div>
             </div>
@@ -548,6 +552,7 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "8,9
         .qw-price-raw { font: 500 14px 'Space Grotesk',sans-serif; color: rgba(255,255,255,.4); text-decoration: line-through; }
         .qw-price-value { font: 700 26px 'Space Grotesk',sans-serif; color: #ff5a3c; }
         .qw-price-ttc { font: 500 11px 'Inter',sans-serif; color: rgba(255,255,255,.4); }
+        .qw-price-vat { margin-top: 3px; font: 400 11px 'Inter',sans-serif; color: rgba(255,255,255,.55); }
         .qw-add-btn { background: #ff5a3c; color: #161514; font: 600 12.5px 'Inter',sans-serif; padding: 11px 18px; border-radius: 7px; cursor: pointer; }
         .qw-toast { margin-top: 14px; border: 1px solid rgba(255,90,60,.35); background: rgba(255,90,60,.08); border-radius: 8px; padding: 10px 14px; font: 600 11px 'Inter',sans-serif; color: #f3f1ec; animation: qwFadeUp .3s ease; }
         .qw-toast a { color: #ff5a3c; }

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { pdf } from "@react-pdf/renderer";
 import { api, type ManualInvoiceCreated, type ManualInvoiceInput, type ManualInvoiceListItem } from "../../lib/api-client";
 import { QuoteDocument, type QuotePdfData } from "./QuoteDocument";
+import { toTtc } from "../../lib/vat";
 
 // Même interface que QuoteBuilderTab (devis) — lignes de prestation simples
-// (titre / description / quantité / prix unitaire TTC), sans remise quantité
+// (titre / description / quantité / prix unitaire HT), sans remise quantité
 // ni calcul matière. Contrairement au devis, la facture est ÉMISE côté
 // serveur : le serveur attribue ref, date et total (numérotation légale), le
 // PDF est rendu ici à partir de SA réponse, puis renvoyé au serveur. Une
@@ -108,7 +109,9 @@ export default function InvoiceBuilderTab() {
     if (editingId === id) resetForm();
   }
 
+  // Prix saisis HT : totalCents = total HT ; TTC = somme des toTtc par ligne, TVA = TTC - HT.
   const totalCents = useMemo(() => items.reduce((sum, it) => sum + it.quantity * it.unitPriceCents, 0), [items]);
+  const totalTtcCents = useMemo(() => items.reduce((sum, it) => sum + toTtc(it.quantity * it.unitPriceCents), 0), [items]);
 
   // --- Liste des factures émises ---
   const [issued, setIssued] = useState<ManualInvoiceListItem[]>([]);
@@ -544,7 +547,7 @@ export default function InvoiceBuilderTab() {
             <input id="inv-qty" value={quantityDraft} onChange={(e) => setQuantityDraft(e.target.value)} className="field-input" placeholder="1" inputMode="numeric" />
           </div>
           <div className="form-field">
-            <label className="field-label" htmlFor="inv-price">Prix unitaire TTC</label>
+            <label className="field-label" htmlFor="inv-price">Prix unitaire HT</label>
             <input id="inv-price" value={priceDraft} onChange={(e) => setPriceDraft(e.target.value)} className="field-input" placeholder="0,00 €" inputMode="decimal" />
           </div>
         </div>
@@ -606,9 +609,19 @@ export default function InvoiceBuilderTab() {
       </div>
 
       {items.length > 0 && (
-        <div className="quote-total-row">
-          <span>Total TTC</span>
-          <span className="quote-total-value">{eur(totalCents)}</span>
+        <div className="quote-total-block">
+          <div className="quote-total-row quote-total-sub">
+            <span>Total HT</span>
+            <span>{eur(totalCents)}</span>
+          </div>
+          <div className="quote-total-row quote-total-sub">
+            <span>TVA 20 %</span>
+            <span>{eur(totalTtcCents - totalCents)}</span>
+          </div>
+          <div className="quote-total-row">
+            <span>Total TTC</span>
+            <span className="quote-total-value">{eur(totalTtcCents)}</span>
+          </div>
         </div>
       )}
 
@@ -795,6 +808,9 @@ export default function InvoiceBuilderTab() {
         .btn-edit:hover, .btn-close:hover { border-color: rgba(255,90,60,.5); color: #ff8a70; background: rgba(255,90,60,.08); }
         .quote-total-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding: 14px 20px; border-radius: 10px; background: #1a1917; border: 1px solid rgba(255,255,255,.1); font: 600 13px 'Space Grotesk',sans-serif; color: #f3f1ec; }
         .quote-total-value { color: #ff5a3c; font-size: 16px; }
+        .quote-total-block .quote-total-row { margin-top: 8px; }
+        .quote-total-block .quote-total-row:first-child { margin-top: 16px; }
+        .quote-total-sub { font-weight: 500; font-size: 12.5px; color: #c9c5bd; padding-top: 10px; padding-bottom: 10px; }
         .emitted-card { border: 1px solid rgba(255,90,60,.5); border-radius: 10px; background: rgba(255,90,60,.06); padding: 18px 20px; margin-bottom: 20px; }
         .emitted-title { font: 700 15px 'Space Grotesk',sans-serif; color: #f3f1ec; margin-bottom: 4px; }
         .emitted-hint { font: 400 11px 'Inter',sans-serif; color: rgba(255,255,255,.6); margin-bottom: 14px; }

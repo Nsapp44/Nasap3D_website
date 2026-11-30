@@ -111,7 +111,7 @@ export async function applyPaidCheckoutSession(
     const result = await createAndAttachInvoiceForOrder(paid, paid.user);
     if (!result.attached) console.error(`order ${paid.ref} marked paid, but invoice generation failed: ${result.reason}`);
     await notifyAdminOrderPaid(paid.ref, session.customer_email ?? session.customer_details?.email, paid.totalCents);
-    await sendOrderPaidEmail(paid.user.email, paid.ref, paid.totalCents);
+    await sendOrderPaidEmail(paid.user.email, paid.ref, paid.totalCents, paid.createdAt);
   } catch (err) {
     console.error(`order ${order.ref} marked paid, but invoice/email follow-up failed`, err);
     await recordAlert({

@@ -4,7 +4,7 @@
 // Les prix « à partir de » affichés viennent de l'admin (table Settings) via
 // src/lib/server/publicPricing.ts : source de vérité = l'admin.
 // Ces deux constantes ne sont plus utilisées par les pages (valeurs de secours seulement).
-export const PRIX_PLANCHER_AFFICHE = "8,90 €";
+export const PRIX_PLANCHER_AFFICHE = "10,68 €";
 export const PRIX_PLANCHER_PRECISION = "petite pièce en PLA — prix exact calculé sur votre fichier";
 
 // Formats réellement acceptés par le devis instantané (ALLOWED_EXT dans

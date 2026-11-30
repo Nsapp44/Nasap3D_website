@@ -1,5 +1,6 @@
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import { sharedPdfStyles, INK, MUTED, BORDER, eur, PdfHeader, PdfIssuerBlock, PdfInclusionsBlock, PdfPageFooter } from "../../lib/pdf/pdfShared";
+import { isVatApplicable, toTtc, VAT_NUMBER } from "../../lib/vat";
 
 // Devis (quote) builder — same visual template as the invoice
 // (src/lib/server/InvoicePdf.tsx, shares its chrome via pdfShared.tsx), but
@@ -63,11 +64,18 @@ export interface QuotePdfData {
   // Facture only: free multi-line billing address, printed under "Facturé à".
   billingAddress?: string | null;
   items: QuotePdfItem[];
+  // Avant la TVA : total affiché. Après : ignoré pour l'affichage (recalculé HT / TVA / TTC depuis les lignes HT).
   totalCents: number;
 }
 
 export function QuoteDocument({ data }: { data: QuotePdfData }) {
   const hasPrintItem = data.items.some((it) => it.isPrint);
+  // Après VAT_START_ISO : lignes saisies HT ; TTC = somme des toTtc par ligne, TVA = TTC - HT.
+  // Avant : ancien rendu (data.totalCents tel quel, mention art. 293 B).
+  const withVat = isVatApplicable(data.issuedAt);
+  const totalHt = data.items.reduce((s, it) => s + it.priceCents, 0);
+  const totalTtc = data.items.reduce((s, it) => s + toTtc(it.priceCents), 0);
+  const totalVat = totalTtc - totalHt;
   const isInvoice = data.docType === "facture";
   const deliveryLines = (data.deliveryAddress ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const billingLines = isInvoice ? (data.billingAddress ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
@@ -105,7 +113,7 @@ export function QuoteDocument({ data }: { data: QuotePdfData }) {
           <View style={styles.tHeadRow}>
             <Text style={[styles.tHeadCell, styles.colDesc]}>Prestation</Text>
             <Text style={[styles.tHeadCell, styles.colSpec]}>Détails</Text>
-            <Text style={[styles.tHeadCell, styles.colPrice]}>Prix</Text>
+            <Text style={[styles.tHeadCell, styles.colPrice]}>{withVat ? "Prix HT" : "Prix"}</Text>
           </View>
           {data.items.map((item, i) => (
             <View key={i} style={styles.tRow} wrap={false}>
@@ -145,9 +153,21 @@ export function QuoteDocument({ data }: { data: QuotePdfData }) {
         <View style={sharedPdfStyles.totalsRow}>
           {hasPrintItem ? <PdfInclusionsBlock /> : <View />}
           <View style={sharedPdfStyles.totalsInner}>
+            {withVat && (
+              <>
+                <View style={sharedPdfStyles.totalRow}>
+                  <Text style={sharedPdfStyles.totalLabel}>Total HT</Text>
+                  <Text style={sharedPdfStyles.totalValue}>{eur(totalHt)}</Text>
+                </View>
+                <View style={sharedPdfStyles.totalRow}>
+                  <Text style={sharedPdfStyles.totalLabel}>TVA 20 %</Text>
+                  <Text style={sharedPdfStyles.totalValue}>{eur(totalVat)}</Text>
+                </View>
+              </>
+            )}
             <View style={sharedPdfStyles.grandRow}>
               <Text style={sharedPdfStyles.grandLabel}>TOTAL TTC</Text>
-              <Text style={sharedPdfStyles.grandValue}>{eur(data.totalCents)}</Text>
+              <Text style={sharedPdfStyles.grandValue}>{eur(withVat ? totalTtc : data.totalCents)}</Text>
             </View>
           </View>
         </View>
@@ -170,7 +190,14 @@ export function QuoteDocument({ data }: { data: QuotePdfData }) {
           {isInvoice && (
             <Text style={sharedPdfStyles.legalMention}>Nasap3D — Micro-entrepreneur (entreprise individuelle)</Text>
           )}
-          <Text style={sharedPdfStyles.legalMention}>TVA non applicable, art. 293 B du CGI</Text>
+          {withVat ? (
+            <>
+              <Text style={sharedPdfStyles.legalMention}>TVA 20 %</Text>
+              {VAT_NUMBER ? <Text style={sharedPdfStyles.footerLine}>N° TVA : {VAT_NUMBER}</Text> : null}
+            </>
+          ) : (
+            <Text style={sharedPdfStyles.legalMention}>TVA non applicable, art. 293 B du CGI</Text>
+          )}
         </View>
 
         <PdfPageFooter />

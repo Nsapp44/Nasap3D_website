@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { discountForQty } from "./pricing";
 import type { PackPiece } from "./packing";
+import { toTtc, splitVat } from "../vat";
 
 export interface CartLine {
   id: string;
@@ -23,7 +24,10 @@ export interface CartSummary {
   subtotalCents: number;
   discountCents: number;
   smallOrderFeeCents: number;
+  // Tous les montants du résumé sont TTC ; htCents + vatCents = totalCents (hors port).
   totalCents: number;
+  htCents: number;
+  vatCents: number;
   minOrderCents: number;
 }
 
@@ -41,17 +45,22 @@ export async function getCartSummary(identity: { userId: string } | { sessionId:
     prisma.settings.findUnique({ where: { id: 1 } }),
   ]);
 
+  const lineHtById = new Map<string, number>();
+  const subtotalTtcById = new Map<string, number>();
   const lines: CartLine[] = items.map((item) => {
     const q = item.quoteJob;
     // Un devis sans prix ne doit jamais devenir une ligne gratuite.
     if (q.unitPriceCents == null) throw new Error(`cart line ${item.id}: quote ${q.id} has no unit price`);
-    const unitPriceCents = q.unitPriceCents;
+    // QuoteJob.unitPriceCents est HT ; la ligne du panier est TTC (converti une fois, par ligne).
     const discountPct = discountForQty(item.qty, tiers);
-    const lineTotalCents = Math.round(unitPriceCents * item.qty * (1 - discountPct / 100));
+    const lineHtCents = Math.round(q.unitPriceCents * item.qty * (1 - discountPct / 100));
+    lineHtById.set(item.id, lineHtCents);
+    subtotalTtcById.set(item.id, toTtc(q.unitPriceCents * item.qty));
+    const lineTotalCents = toTtc(lineHtCents);
     return {
       id: item.id,
       qty: item.qty,
-      unitPriceCents,
+      unitPriceCents: toTtc(q.unitPriceCents),
       discountPct,
       lineTotalCents,
       quoteJobId: item.quoteJobId,
@@ -65,19 +74,25 @@ export async function getCartSummary(identity: { userId: string } | { sessionId:
     };
   });
 
-  const subtotalCents = lines.reduce((sum, l) => sum + l.unitPriceCents * l.qty, 0);
+  // Montants TTC (somme de lignes TTC arrondies). Le seuil minOrderCents (HT) se compare au HT avant frais.
+  const subtotalCents = [...subtotalTtcById.values()].reduce((sum, v) => sum + v, 0);
   const totalBeforeFeeCents = lines.reduce((sum, l) => sum + l.lineTotalCents, 0);
+  const htBeforeFeeCents = [...lineHtById.values()].reduce((sum, v) => sum + v, 0);
   const minOrderCents = settings!.minOrderCents;
-  const belowMin = totalBeforeFeeCents > 0 && totalBeforeFeeCents < minOrderCents;
-  const smallOrderFeeCents = belowMin ? settings!.smallOrderFeeCents : 0;
+  const belowMin = htBeforeFeeCents > 0 && htBeforeFeeCents < minOrderCents;
+  const smallOrderFeeCents = belowMin ? toTtc(settings!.smallOrderFeeCents) : 0;
+  const totalCents = totalBeforeFeeCents + smallOrderFeeCents;
+  const { ht: htCents, vat: vatCents } = splitVat(totalCents);
 
   return {
     lines,
     subtotalCents,
     discountCents: subtotalCents - totalBeforeFeeCents,
     smallOrderFeeCents,
-    totalCents: totalBeforeFeeCents + smallOrderFeeCents,
-    minOrderCents,
+    totalCents,
+    htCents,
+    vatCents,
+    minOrderCents: toTtc(minOrderCents), // affiché TTC ; la comparaison ci-dessus reste en HT
   };
 }
 

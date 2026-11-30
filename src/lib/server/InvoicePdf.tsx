@@ -1,5 +1,6 @@
 import { Document, Page, View, Text, StyleSheet } from "@react-pdf/renderer";
 import { sharedPdfStyles, INK, MUTED, BORDER, eur, PdfHeader, PdfIssuerBlock, PdfInclusionsBlock, PdfPageFooter } from "../pdf/pdfShared";
+import { isVatApplicable, splitVat, VAT_NUMBER } from "../vat";
 
 // Self-generated invoice — replaces relying on Stripe's own invoice PDF
 // (which needed a real Stripe session/webhook to exist at all). Built
@@ -62,6 +63,9 @@ export interface InvoicePdfData {
 
 export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
   const itemsSubtotal = data.totalCents - data.shippingCents;
+  // Factures émises à/après VAT_START_ISO : totaux HT / TVA / TTC ; avant : ancien rendu (art. 293 B, HT = TTC).
+  const withVat = isVatApplicable(data.issuedAt);
+  const vat = splitVat(data.totalCents);
   return (
     <Document>
       <Page size="A4" style={sharedPdfStyles.page}>
@@ -82,8 +86,8 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
             <Text style={[styles.tHeadCell, styles.colDesc]}>Pièce</Text>
             <Text style={[styles.tHeadCell, styles.colSpec]}>Caractéristiques</Text>
             <Text style={[styles.tHeadCell, styles.colQty]}>Qté</Text>
-            <Text style={[styles.tHeadCell, styles.colUnit]}>PU</Text>
-            <Text style={[styles.tHeadCell, styles.colTotal]}>Total</Text>
+            <Text style={[styles.tHeadCell, styles.colUnit]}>{withVat ? "PU TTC" : "PU"}</Text>
+            <Text style={[styles.tHeadCell, styles.colTotal]}>{withVat ? "Total TTC" : "Total"}</Text>
           </View>
           {data.items.map((item, i) => (
             <View key={i} style={styles.tRow} wrap={false}>
@@ -109,14 +113,26 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
           <PdfInclusionsBlock />
           <View style={sharedPdfStyles.totalsInner}>
             <View style={sharedPdfStyles.totalRow}>
-              <Text style={sharedPdfStyles.totalLabel}>Sous-total pièces</Text>
+              <Text style={sharedPdfStyles.totalLabel}>{withVat ? "Sous-total pièces TTC" : "Sous-total pièces"}</Text>
               <Text style={sharedPdfStyles.totalValue}>{eur(itemsSubtotal)}</Text>
             </View>
             {data.shippingCents > 0 && (
               <View style={sharedPdfStyles.totalRow}>
-                <Text style={sharedPdfStyles.totalLabel}>Livraison</Text>
+                <Text style={sharedPdfStyles.totalLabel}>{withVat ? "Livraison TTC" : "Livraison"}</Text>
                 <Text style={sharedPdfStyles.totalValue}>{eur(data.shippingCents)}</Text>
               </View>
+            )}
+            {withVat && (
+              <>
+                <View style={sharedPdfStyles.totalRow}>
+                  <Text style={sharedPdfStyles.totalLabel}>Total HT</Text>
+                  <Text style={sharedPdfStyles.totalValue}>{eur(vat.ht)}</Text>
+                </View>
+                <View style={sharedPdfStyles.totalRow}>
+                  <Text style={sharedPdfStyles.totalLabel}>TVA 20 %</Text>
+                  <Text style={sharedPdfStyles.totalValue}>{eur(vat.vat)}</Text>
+                </View>
+              </>
             )}
             <View style={sharedPdfStyles.grandRow}>
               <Text style={sharedPdfStyles.grandLabel}>TOTAL TTC</Text>
@@ -129,7 +145,14 @@ export function InvoiceDocument({ data }: { data: InvoicePdfData }) {
           <Text style={sharedPdfStyles.footerTitle}>Conditions et modalités de paiement</Text>
           <Text style={sharedPdfStyles.footerLine}>Payé en ligne par carte bancaire via Stripe à la validation de la commande.</Text>
           <Text style={sharedPdfStyles.legalMention}>Nasap3D — Micro-entrepreneur (entreprise individuelle)</Text>
-          <Text style={sharedPdfStyles.legalMention}>TVA non applicable, art. 293 B du CGI</Text>
+          {withVat ? (
+            <>
+              <Text style={sharedPdfStyles.legalMention}>TVA 20 %</Text>
+              {VAT_NUMBER ? <Text style={sharedPdfStyles.footerLine}>N° TVA : {VAT_NUMBER}</Text> : null}
+            </>
+          ) : (
+            <Text style={sharedPdfStyles.legalMention}>TVA non applicable, art. 293 B du CGI</Text>
+          )}
         </View>
 
         <PdfPageFooter />

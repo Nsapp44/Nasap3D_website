@@ -23,6 +23,6 @@ export const POST = apiHandler(async (context) => {
   });
   if (res.count === 0) return jsonError(409, "not_expertise");
   const updated = await prisma.order.findUniqueOrThrow({ where: { id } });
-  await sendOrderAcceptedEmail(order.user.email, order.ref, order.totalCents);
+  await sendOrderAcceptedEmail(order.user.email, order.ref, order.totalCents, order.createdAt);
   return json({ order: updated });
 });

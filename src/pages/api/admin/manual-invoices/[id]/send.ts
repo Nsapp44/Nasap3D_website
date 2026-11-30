@@ -3,6 +3,7 @@ import { requireAdmin } from "../../../../../lib/api/auth";
 import { prisma } from "../../../../../lib/server/prisma";
 import { readFileByKey } from "../../../../../lib/server/storage";
 import { sendMail } from "../../../../../lib/server/mailer";
+import { isVatApplicable } from "../../../../../lib/vat";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -19,10 +20,12 @@ export const POST = apiHandler(async (context) => {
   if (!inv.pdfKey) return jsonError(409, "no_pdf");
 
   const pdf = await readFileByKey(inv.pdfKey);
+  // totalCents = TTC pour les factures soumises à la TVA ; le libellé du mail le dit.
   const amount = (inv.totalCents / 100).toFixed(2).replace(".", ",");
+  const ttcSuffix = isVatApplicable(inv.issuedAt) ? " TTC" : "";
   const text =
     "Bonjour,\n\n" +
-    `Veuillez trouver ci-joint la facture ${inv.ref} d'un montant de ${amount} €.\n\n` +
+    `Veuillez trouver ci-joint la facture ${inv.ref} d'un montant de ${amount} €${ttcSuffix}.\n\n` +
     "Cordialement,\nNasap3D";
 
   await sendMail(to, `Facture ${inv.ref} — Nasap3D`, text, undefined, {

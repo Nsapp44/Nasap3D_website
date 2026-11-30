@@ -2,6 +2,7 @@
 // or EXPERTISE -> REJECTED). Kept separate from the checkout/admin routes
 // (both need these) rather than duplicated in either.
 import { sendMail } from "./mailer";
+import { splitVat, isVatApplicable } from "../vat";
 import {
   renderEmailHtml,
   orderPlacedContentHtml,
@@ -14,7 +15,17 @@ function frontUrl() {
   return process.env.FRONT_URL || "http://localhost:3000";
 }
 
-function eur(cents: number) {
+// Montants clients = TTC (TVA 20 %) pour les commandes créées à partir de la bascule ;
+// une commande plus ancienne garde son total tel quel (sans mention de TVA).
+function eur(cents: number, createdAt?: Date) {
+  const withVat = !createdAt || isVatApplicable(createdAt);
+  return (cents / 100).toFixed(2) + (withVat ? " € TTC" : " €");
+}
+function eurTva(cents: number, createdAt?: Date) {
+  if (createdAt && !isVatApplicable(createdAt)) return eur(cents, createdAt);
+  return `${eur(cents)}, dont TVA 20 % : ${eurRaw(splitVat(cents).vat)}`;
+}
+function eurRaw(cents: number) {
   return (cents / 100).toFixed(2) + " €";
 }
 
@@ -27,7 +38,7 @@ export async function sendOrderPlacedEmail(to: string, ref: string, totalCents: 
     await sendMail(
       to,
       `Commande ${ref} reçue — expertise en cours`,
-      `Nous avons bien reçu votre commande ${ref} (${eur(totalCents)}).\n\nAvant tout paiement, nous vérifions que votre pièce peut être réalisée telle quelle (24 à 48h maximum). Vous recevrez un email dès que ce sera fait, avec le lien pour régler le paiement — si vous ne recevez rien passé ce délai, n'hésitez pas à revenir voir votre compte.\n\nSuivez l'avancement depuis votre compte : ${accountUrl}`,
+      `Nous avons bien reçu votre commande ${ref} (${eurTva(totalCents)}).\n\nAvant tout paiement, nous vérifions que votre pièce peut être réalisée telle quelle (24 à 48h maximum). Vous recevrez un email dès que ce sera fait, avec le lien pour régler le paiement — si vous ne recevez rien passé ce délai, n'hésitez pas à revenir voir votre compte.\n\nSuivez l'avancement depuis votre compte : ${accountUrl}`,
       renderEmailHtml(`Commande ${ref} reçue`, orderPlacedContentHtml(ref, eur(totalCents), accountUrl)),
     );
   } catch (err) {
@@ -37,14 +48,14 @@ export async function sendOrderPlacedEmail(to: string, ref: string, totalCents: 
 
 // Sent once the admin accepts the order at the expertise stage — the
 // customer can now pay (button in their account).
-export async function sendOrderAcceptedEmail(to: string, ref: string, totalCents: number) {
+export async function sendOrderAcceptedEmail(to: string, ref: string, totalCents: number, createdAt?: Date) {
   try {
     const accountUrl = `${frontUrl()}/compte`;
     await sendMail(
       to,
       `Commande ${ref} acceptée — paiement à finaliser`,
-      `Bonne nouvelle : votre commande ${ref} (${eur(totalCents)}) a été validée après expertise.\n\nIl ne reste plus qu'à régler le paiement pour lancer la production — direction votre compte : ${accountUrl}\n\nÀ bientôt !`,
-      renderEmailHtml(`Commande ${ref} acceptée`, orderAcceptedContentHtml(ref, eur(totalCents), accountUrl)),
+      `Bonne nouvelle : votre commande ${ref} (${eurTva(totalCents, createdAt)}) a été validée après expertise.\n\nIl ne reste plus qu'à régler le paiement pour lancer la production — direction votre compte : ${accountUrl}\n\nÀ bientôt !`,
+      renderEmailHtml(`Commande ${ref} acceptée`, orderAcceptedContentHtml(ref, eur(totalCents, createdAt), accountUrl)),
     );
   } catch (err) {
     console.error("[orderEmails] order-accepted email failed", err);
@@ -55,14 +66,14 @@ export async function sendOrderAcceptedEmail(to: string, ref: string, totalCents
 // only customer-facing signal that the charge actually went through and
 // production is starting; before this, the customer's only feedback was
 // the browser redirect back to /compte, nothing durable like an email.
-export async function sendOrderPaidEmail(to: string, ref: string, totalCents: number) {
+export async function sendOrderPaidEmail(to: string, ref: string, totalCents: number, createdAt?: Date) {
   try {
     const accountUrl = `${frontUrl()}/compte`;
     await sendMail(
       to,
       `Commande ${ref} — paiement confirmé`,
-      `Votre paiement pour la commande ${ref} (${eur(totalCents)}) a bien été reçu — la production va démarrer.\n\nVotre facture est disponible dans votre compte : ${accountUrl}`,
-      renderEmailHtml(`Commande ${ref} — paiement confirmé`, orderPaidContentHtml(ref, eur(totalCents), accountUrl)),
+      `Votre paiement pour la commande ${ref} (${eurTva(totalCents, createdAt)}) a bien été reçu — la production va démarrer.\n\nVotre facture est disponible dans votre compte : ${accountUrl}`,
+      renderEmailHtml(`Commande ${ref} — paiement confirmé`, orderPaidContentHtml(ref, eur(totalCents, createdAt), accountUrl)),
     );
   } catch (err) {
     console.error("[orderEmails] order-paid email failed", err);

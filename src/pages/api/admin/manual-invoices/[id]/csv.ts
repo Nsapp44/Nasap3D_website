@@ -1,6 +1,7 @@
 import { apiHandler, jsonError } from "../../../../../lib/api/handler";
 import { requireAdmin } from "../../../../../lib/api/auth";
 import { prisma } from "../../../../../lib/server/prisma";
+import { isVatApplicable } from "../../../../../lib/vat";
 
 // Export CSV d'une facture au format d'import "Livre des recettes" d'Abby.
 // Format vérifié sur aide.abby.fr : l'import Livre des recettes n'accepte que
@@ -29,15 +30,22 @@ export const GET = apiHandler(async (context) => {
 
   const inv = await prisma.manualInvoice.findUnique({
     where: { id },
-    select: { ref: true, clientName: true, totalCents: true, paidAt: true },
+    select: { ref: true, clientName: true, totalCents: true, paidAt: true, issuedAt: true, items: true },
   });
   if (!inv) return jsonError(404, "not_found");
   // Abby n'importe que des factures soldées : pas de CSV si non payée.
   if (!inv.paidAt) return jsonError(409, "not_paid");
 
-  const amount = (inv.totalCents / 100).toFixed(2);
-  // TVA non applicable (art. 293 B) : TTC = HT. Type de vente 3.
-  const row = [cell(inv.clientName), cell(inv.ref), fmtDate(inv.paidAt), "", amount, "0", amount, "3"].join(",");
+  const ttc = (inv.totalCents / 100).toFixed(2);
+  let ht = ttc;
+  let rate = "0"; // avant la TVA (art. 293 B) : TTC = HT. Type de vente 3.
+  if (isVatApplicable(inv.issuedAt)) {
+    // Après : totalCents = TTC ; HT = somme des lignes saisies HT.
+    const items = (Array.isArray(inv.items) ? inv.items : []) as Array<{ quantity?: number; unitPriceCents?: number }>;
+    ht = (items.reduce((s, it) => s + (it.quantity ?? 0) * (it.unitPriceCents ?? 0), 0) / 100).toFixed(2);
+    rate = "20";
+  }
+  const row = [cell(inv.clientName), cell(inv.ref), fmtDate(inv.paidAt), "", ht, rate, ttc, "3"].join(",");
   const body = "\uFEFF" + HEADER + "\r\n" + row + "\r\n";
 
   return new Response(body, {

@@ -3,6 +3,7 @@ import { requireAdmin } from "../../../../lib/api/auth";
 import { prisma } from "../../../../lib/server/prisma";
 import { nextCounter } from "../../../../lib/server/counter";
 import { validateManualInvoiceBody } from "../../../../lib/server/manual-invoice-validate";
+import { isVatApplicable, toTtc } from "../../../../lib/vat";
 
 // "Factures libres" : factures créées depuis l'admin sans commande. Une fois
 // non envoyée, une facture peut être modifiée (PUT, qui remet pdfKey à null :
@@ -38,9 +39,11 @@ export const POST = apiHandler(async (context) => {
 
   const v = validateManualInvoiceBody(body);
   if (!v.ok) return jsonError(400, v.error);
-  const { clientName, billingAddress, deliveryAddress, clientEmail, note, items, totalCents, paid } = v.data;
+  const { clientName, billingAddress, deliveryAddress, clientEmail, note, items, paid } = v.data;
 
   const now = new Date();
+  // Les prix saisis sont HT ; totalCents stocké = TTC (somme des toTtc par ligne) dès la TVA applicable.
+  const totalCents = isVatApplicable(now) ? items.reduce((s, it) => s + toTtc(it.quantity * it.unitPriceCents), 0) : v.data.totalCents;
   const dateKey = now.toISOString().slice(0, 10);
   const dd = String(now.getDate()).padStart(2, "0");
   const mm = String(now.getMonth() + 1).padStart(2, "0");

@@ -3,6 +3,7 @@ import { requireAdmin } from "../../../../../lib/api/auth";
 import { prisma } from "../../../../../lib/server/prisma";
 import { deleteFile } from "../../../../../lib/server/storage";
 import { validateManualInvoiceBody } from "../../../../../lib/server/manual-invoice-validate";
+import { isVatApplicable, toTtc } from "../../../../../lib/vat";
 
 // Une facture libre peut être modifiée ou supprimée, envoyée ou non (décision
 // de Nolann 23/11 : pouvoir corriger puis re-synchroniser). sentAt est conservé
@@ -52,7 +53,9 @@ export const PUT = apiHandler(async (context) => {
   if (!v.ok) return jsonError(400, v.error);
   const d = v.data;
 
-  const before = await prisma.manualInvoice.findUnique({ where: { id }, select: { pdfKey: true, paidAt: true } });
+  const before = await prisma.manualInvoice.findUnique({ where: { id }, select: { pdfKey: true, paidAt: true, issuedAt: true } });
+  // Prix saisis HT ; totalCents stocké = TTC si la facture (date d'émission d'origine) est soumise à la TVA.
+  const totalCents = before && isVatApplicable(before.issuedAt) ? d.items.reduce((s, it) => s + toTtc(it.quantity * it.unitPriceCents), 0) : d.totalCents;
 
   const res = await prisma.manualInvoice.updateMany({
     where: { id },
@@ -63,7 +66,7 @@ export const PUT = apiHandler(async (context) => {
       clientEmail: d.clientEmail,
       items: d.items,
       note: d.note,
-      totalCents: d.totalCents,
+      totalCents,
       pdfKey: null,
       downloadedAt: null, // nouveau PDF : à re-télécharger
       // Cochée : on garde la date d'origine si déjà payée, sinon aujourd'hui.

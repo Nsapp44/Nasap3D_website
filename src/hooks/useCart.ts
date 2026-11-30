@@ -23,6 +23,9 @@ export interface Cart {
   smallOrderFeeCents: number;
   totalCents: number;
   minOrderCents: number;
+  /** Total HT hors port et TVA (centimes), fournis par l'API panier ; absents = repli splitVat. */
+  htCents?: number;
+  vatCents?: number;
 }
 
 const EMPTY_CART: Cart = { lines: [], subtotalCents: 0, discountCents: 0, smallOrderFeeCents: 0, totalCents: 0, minOrderCents: 2000 };

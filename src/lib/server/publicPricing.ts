@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { toTtc } from "../vat";
 
 // Prix « à partir de » affichés sur les pages publiques. Source de vérité :
 // réglages admin (table Settings, id 1). Jamais d'exception : repli sur les
@@ -17,7 +18,7 @@ export interface PublicPricing {
   feeLabel: string;
   /** Vrai si un minimum de commande et des frais de petite commande sont configurés. */
   hasSmallOrderFee: boolean;
-  /** Prix plancher en décimal avec point, ex. "8.90" (JSON-LD). */
+  /** Prix plancher TTC en décimal avec point, ex. "10.68" (JSON-LD). */
   floorDecimal: string;
   priceLine: string;
   priceNote: string;
@@ -34,9 +35,11 @@ function eurLabel(cents: number, forceDecimals = false): string {
 }
 
 function build(c: Cents): PublicPricing {
-  const floorLabel = eurLabel(c.minUnitPriceCents, true);
-  const minOrderLabel = eurLabel(c.minOrderCents);
-  const feeLabel = eurLabel(c.smallOrderFeeCents);
+  // Réglages admin stockés en HT ; le public voit du TTC (conversion unique ici).
+  const floorTtc = toTtc(c.minUnitPriceCents);
+  const floorLabel = eurLabel(floorTtc, true);
+  const minOrderLabel = eurLabel(toTtc(c.minOrderCents));
+  const feeLabel = eurLabel(toTtc(c.smallOrderFeeCents));
   const priceLine = `À partir de ${floorLabel} la pièce, hors livraison`;
   const hasSmallOrderFee = c.minOrderCents > 0 && c.smallOrderFeeCents > 0;
   const priceNote =
@@ -49,7 +52,7 @@ function build(c: Cents): PublicPricing {
     minOrderLabel,
     feeLabel,
     hasSmallOrderFee,
-    floorDecimal: (c.minUnitPriceCents / 100).toFixed(2),
+    floorDecimal: (floorTtc / 100).toFixed(2),
     priceLine,
     priceNote,
   };

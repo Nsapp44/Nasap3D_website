@@ -8,6 +8,7 @@ import PhoneInput, { type PhoneInputHandle } from "./PhoneInput";
 import BoxtalRelayMap, { type RelayPoint, type RelaySearchParams } from "./BoxtalRelayMap";
 import Loader from "./Loader";
 import QuoteCta from "./QuoteCta";
+import { splitVat } from "../lib/vat";
 
 // UE-27 (pas le Royaume-Uni, sorti de l'UE) — France en tête puisque c'est le
 // choix par défaut. Boxtal choisit lui-même les bons codes d'offre selon ce
@@ -347,6 +348,12 @@ export default function CartPage() {
   const selectedRate = shipMode === "RELAY" ? rates?.relay : shipMode === "HOME" ? rates?.home : null;
   const shippingCents = selectedRate?.cents ?? 0;
   const total = (cart.totalCents + shippingCents) / 100;
+  // TVA : montants du panier déjà TTC ; HT + TVA = TTC exactement. Étape panier : htCents/vatCents de l'API
+  // (repli splitVat) ; étape commande : port compris, calculé sur le total TTC final.
+  const cartSplit = splitVat(cart.totalCents);
+  const cartHtCents = cart.htCents ?? cartSplit.ht;
+  const cartVatCents = cart.vatCents ?? cart.totalCents - cartHtCents;
+  const finalSplit = splitVat(cart.totalCents + shippingCents);
   const isPickup = deliveryMode === "PICKUP";
   const isShipping = deliveryMode === "SHIPPING";
   const phoneValid = phoneRef.current?.isValidNumber() ?? false;
@@ -426,7 +433,7 @@ export default function CartPage() {
                   </div>
                 </div>
                 <div className="line-right">
-                  <div className="line-total">{eur(item.lineTotalCents)} €</div>
+                  <div className="line-total">{eur(item.lineTotalCents)} € TTC</div>
                   <div className="line-remove" onClick={() => removeItem(item.id)}>
                     Retirer
                   </div>
@@ -453,6 +460,14 @@ export default function CartPage() {
                 <span>+{eur(cart.smallOrderFeeCents)} €</span>
               </div>
             )}
+            <div className="summary-row">
+              <span>Total HT</span>
+              <span>{eur(cartHtCents)} €</span>
+            </div>
+            <div className="summary-row">
+              <span>TVA 20 %</span>
+              <span>{eur(cartVatCents)} €</span>
+            </div>
             <div className="summary-total">
               <span>Total TTC</span>
               <span>{totalNoShipping.toFixed(2)} €</span>
@@ -496,7 +511,7 @@ export default function CartPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="mini-total">{eur(item.lineTotalCents)} €</div>
+                  <div className="mini-total">{eur(item.lineTotalCents)} € TTC</div>
                 </div>
               ))}
             </div>
@@ -705,6 +720,14 @@ export default function CartPage() {
                 <span>{isPickup ? "Gratuit" : selectedRate ? "+" + eur(selectedRate.cents) + " €" : ""}</span>
               </div>
             )}
+            <div className="summary-row">
+              <span>Total HT</span>
+              <span>{eur(finalSplit.ht)} €</span>
+            </div>
+            <div className="summary-row">
+              <span>TVA 20 %</span>
+              <span>{eur(finalSplit.vat)} €</span>
+            </div>
             <div className="summary-total">
               <span>Total TTC</span>
               <span>{total.toFixed(2)} €</span>

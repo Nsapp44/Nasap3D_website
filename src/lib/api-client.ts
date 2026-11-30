@@ -356,6 +356,9 @@ export const api = {
   async adminUpdateSettings(patch: Record<string, unknown>) {
     return request("PATCH", "/admin/settings", patch);
   },
+  async adminGetMonthStats() {
+    return request<{ month: string; orders: number; revenueCents: number }>("GET", "/admin/stats/month");
+  },
   async adminGetShippingBoxes() {
     return request<ShippingBoxStock[]>("GET", "/admin/shipping-boxes");
   },
