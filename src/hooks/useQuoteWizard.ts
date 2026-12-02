@@ -123,6 +123,8 @@ export function useQuoteWizard() {
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisReady, setAnalysisReady] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  // true = le tranchage dans le navigateur a echoue : on propose le formulaire de contact (pas de repli serveur).
+  const [analysisContact, setAnalysisContact] = useState(false);
   const [quote, setQuote] = useState<QuoteResult | null>(null);
   const [showAddedToast, setShowAddedToast] = useState(false);
   // Add-to-cart failure, shown on step 4 next to the button. Kept apart from
@@ -1026,6 +1028,7 @@ export function useQuoteWizard() {
     trackEvent("Devis - analyse lancée");
     setAnalyzing(true);
     setAnalysisError(null);
+    setAnalysisContact(false);
     const targetFile = file;
     const run = ++analysisRunRef.current;
     const stale = () => analysisRunRef.current !== run || fileRef.current !== targetFile;
@@ -1045,6 +1048,15 @@ export function useQuoteWizard() {
     const clientSlice = await tryClientSlice(targetFile, positions, quoteScale);
     if (stale()) return;
     reportProgress(70, 99, 2);
+    if (!clientSlice) {
+      // Pas de repli serveur : trop lourd pour l'hebergement. On oriente vers le contact.
+      setAnalysisError(
+        "Erreur de slice : votre appareil n'a pas pu analyser ce fichier (fichier volumineux, ressources limitées ou connexion instable). Contactez-nous via le formulaire de contact avec votre fichier : nous établirons votre devis manuellement, rapidement.",
+      );
+      setAnalysisContact(true);
+      setAnalyzing(false);
+      return;
+    }
     const res = await api.submitQuote({
       file: targetFile,
       material,
@@ -1198,6 +1210,7 @@ export function useQuoteWizard() {
     progress,
     analysisReady,
     analysisError,
+    analysisContact,
     cartError,
     quote,
     showAddedToast,

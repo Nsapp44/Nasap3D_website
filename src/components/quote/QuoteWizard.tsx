@@ -377,6 +377,9 @@ export default function QuoteWizard({ showNoFileCards = false, floorLabel = "10,
             {!!w.analysisError && (
               <div className="qw-analysis-error">
                 <div className="qw-analysis-error-text">{w.analysisError}</div>
+                {w.analysisContact && (
+                  <a href="/contact" className="qw-retry-btn" style={{ textDecoration: "none", marginLeft: 8 }}>Nous contacter</a>
+                )}
                 <div onClick={w.retryAnalysis} className="qw-retry-btn">Réessayer</div>
               </div>
             )}
