@@ -375,10 +375,10 @@ export function suggestOrientation(triangles) {
 }
 
 // Bakes a rotation directly into a triangle list — mirrors
-// orientation.ts's applyTransform (rotation only, no scale: the client
-// slice doesn't need to re-derive the user's Unité/Échelle scale factor,
-// Kiri:Moto's own weight/time output already reflects the file as-uploaded
-// at 1:1, and scale is applied server-side for the final stored file).
+// orientation.ts's applyTransform (rotation only, NO scale). The caller that
+// slices (useQuoteWizard.tryClientSlice) must multiply the positions by the
+// unit/scale factor itself before slicing, otherwise the claimed weight/time
+// are those of the 100% part and the quote is underpriced for scale > 100%.
 export function applyRotation(triangles, rotateXDeg, rotateYDeg) {
   if (!rotateXDeg && !rotateYDeg) return triangles;
   return triangles.map((t) => ({ v: t.v.map((p) => rotatePoint(p, rotateXDeg, rotateYDeg)) }));

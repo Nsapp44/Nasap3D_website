@@ -139,8 +139,12 @@ export function validateClaimedSlice(
   if (!Number.isFinite(claimed.weightG) || !Number.isFinite(claimed.estimatedTimeMin)) return false;
   if (claimed.weightG <= 0 || claimed.estimatedTimeMin <= 0) return false;
 
+  // info.volumeMm3 is already the SCALED part (quotes/index.ts bakes the
+  // user's scale in before getModelInfo), so this guard is scale-aware.
+  // infillPct is clamped defensively: callers also reject values outside 0-100.
   const solidWeightG = (info.volumeMm3 / 1000) * opts.densityGCm3;
-  const fillFraction = Math.min(1, opts.infillPct / 100 + 0.15);
+  const infillPct = Math.min(100, Math.max(0, opts.infillPct));
+  const fillFraction = Math.min(1, infillPct / 100 + 0.15);
   const expectedWeightG = solidWeightG * fillFraction;
   // 0.35 rejected a real, correctly-computed client result live: a fidget
   // toy (articulated, intentionally hollow/sparse by design) claimed
@@ -157,7 +161,9 @@ export function validateClaimedSlice(
   // barely clearing it, while still catching an actually-fabricated
   // lowball claim (this remains a fraud guard, not a precision match — see
   // this function's own comment above).
-  const minPlausibleWeightG = expectedWeightG * 0.1;
+  // 0.15 (was 0.1): still below the confirmed 17.6% legit fidget case, but
+  // tighter against lowball claims. A lower claim now goes to the server slice.
+  const minPlausibleWeightG = expectedWeightG * 0.15;
   const maxPlausibleWeightG = solidWeightG * 1.15;
   if (claimed.weightG < minPlausibleWeightG || claimed.weightG > maxPlausibleWeightG) return false;
 

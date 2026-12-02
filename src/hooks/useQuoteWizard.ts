@@ -990,9 +990,20 @@ export function useQuoteWizard() {
 
       const { sliceWithKiri } = await dynamicImport("/kiri-slicer.js");
       const layerHeightMm = CLIENT_QUALITY_LAYER_HEIGHT[quality] ?? 0.2;
+      // Real bug (lady_dimitrescu, 130%: quoted ~71 EUR vs ~132 EUR real): the
+      // oriented positions are at the file's own size, so without baking in the
+      // unit/scale factor here the claimed weight/time were those of the 100%
+      // part (~1/2.2 at 130%) while the server priced them as-is. Copy only when
+      // needed — `positions` is the shared cached model (preview, thin-wall check).
+      const scaleFactor = effectiveScale();
+      let slicePositions = positions;
+      if (Number.isFinite(scaleFactor) && scaleFactor > 0 && scaleFactor !== 1) {
+        slicePositions = new Float32Array(positions.length);
+        for (let i = 0; i < positions.length; i++) slicePositions[i] = positions[i] * scaleFactor;
+      }
       const stats = await withDeadline<{ filamentMm: number; estimatedTimeMin: number }>(
         sliceWithKiri({
-          orientedPositions: positions,
+          orientedPositions: slicePositions,
           deviceJson: buildKiriDevice(),
           processJson: buildKiriProcess(quality, layerHeightMm, infill, material),
         }),
