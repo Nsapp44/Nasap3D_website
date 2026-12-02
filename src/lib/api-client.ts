@@ -207,6 +207,7 @@ export const api = {
     scale?: number;
     clientWeightG?: number;
     clientEstimatedTimeMin?: number;
+    clientSliceScale?: number;
   }) {
     const form = new FormData();
     form.append("file", input.file, input.file.name);
@@ -227,6 +228,8 @@ export const api = {
     // price input either.
     if (input.clientWeightG !== undefined) form.append("clientWeightG", String(input.clientWeightG));
     if (input.clientEstimatedTimeMin !== undefined) form.append("clientEstimatedTimeMin", String(input.clientEstimatedTimeMin));
+    // Echelle a laquelle le tranchage navigateur a ete fait (le serveur rejette le tranchage si elle differe de `scale`).
+    if (input.clientSliceScale !== undefined) form.append("clientSliceScale", String(input.clientSliceScale));
     // 6min: comfortably past the server's own subprocess ceiling for the
     // rare full-slice fallback (300s, see kiriSlicer.ts's sliceModel), with
     // margin left over for the upload itself and the cheap checks around

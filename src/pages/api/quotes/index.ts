@@ -17,6 +17,7 @@ import {
 } from "../../../lib/server/kiriSlicer";
 import { computePrice } from "../../../lib/server/pricing";
 import { toTtc } from "../../../lib/vat";
+import { isClaimedScaleConsistent } from "../../../lib/quoteScale";
 import { applyTransform, suggestOrientation } from "../../../lib/server/orientation";
 import { enforceRateLimit, checkRateLimit, clientIp } from "../../../lib/api/rateLimit";
 import { acquireUploadSlot, acquireFallbackSliceSlot, estimateUploadWeightMB } from "../../../lib/server/concurrencyGuard";
@@ -190,8 +191,12 @@ export const POST = apiHandler(async (context) => {
     // server-side full slice (role 3, see kiriSlicer.ts).
     const clientWeightRaw = form.get("clientWeightG");
     const clientTimeRaw = form.get("clientEstimatedTimeMin");
+    const clientSliceScaleRaw = form.get("clientSliceScale");
+    const clientSliceScale = clientSliceScaleRaw !== null ? parseFloat(String(clientSliceScaleRaw)) : null;
+    // Un tranchage fait a une autre echelle que le devis (ancien client en cache,
+    // valeur forgee) est ignore : repli serveur, qui tranche le maillage a l'echelle.
     const claimedSlice =
-      clientWeightRaw !== null && clientTimeRaw !== null
+      clientWeightRaw !== null && clientTimeRaw !== null && isClaimedScaleConsistent(clientSliceScale, scale)
         ? { weightG: parseFloat(String(clientWeightRaw)), estimatedTimeMin: parseFloat(String(clientTimeRaw)) }
         : null;
 
