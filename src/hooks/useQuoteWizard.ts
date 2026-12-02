@@ -1051,7 +1051,7 @@ export function useQuoteWizard() {
     if (!clientSlice) {
       // Pas de repli serveur : trop lourd pour l'hebergement. On oriente vers le contact.
       setAnalysisError(
-        "Erreur de slice : votre appareil n'a pas pu analyser ce fichier (fichier volumineux, ressources limitées ou connexion instable). Contactez-nous via le formulaire de contact avec votre fichier : nous établirons votre devis manuellement, rapidement.",
+        "Erreur de slice : l'analyse de ce fichier n'a pas abouti (fichier volumineux, appareil aux ressources limitées, connexion instable, ou incident de notre outil de découpe). Contactez-nous via le formulaire de contact avec votre fichier : nous établirons votre devis manuellement, rapidement.",
       );
       setAnalysisContact(true);
       setAnalyzing(false);
