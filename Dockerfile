@@ -106,6 +106,10 @@ COPY --from=build /app/src/lib/server ./src/lib/server
 # the actual built image, not by tsc or by running the script via `npx tsx`
 # locally (resolves straight against the repo's own src/ either way).
 COPY --from=build /app/src/lib/pdf ./src/lib/pdf
+# InvoicePdf.tsx importe aussi ../vat (src/lib/vat.ts, TVA 20 %) : hors de src/lib/server
+# et src/lib/pdf, donc absent de l'image sans cette ligne -> la generation de facture
+# echouait avec ERR_MODULE_NOT_FOUND '/app/src/lib/vat' (constate en prod, N3D-1024).
+COPY --from=build /app/src/lib/vat.ts ./src/lib/vat.ts
 # Needed by tsx (esbuild) when it runs invoicePdfWorker.mts as a subprocess
 # (see invoicePdfSubprocess.ts) — without it, esbuild can't see this
 # project's "jsx": "react-jsx" setting and falls back to the classic JSX
