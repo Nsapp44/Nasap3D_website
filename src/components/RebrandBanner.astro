@@ -6,50 +6,42 @@ const hidden = path.startsWith("/reparer-piece-3d") || path.startsWith("/admin")
 ---
 {!hidden && (
   <aside class="rebrand" role="note" aria-label="Nasap3D devient Aptaprod">
-    <img class="rebrand-logo" src="/assets/aptaprod-logo-blanc.svg" alt="Aptaprod" width="158" height="232" />
-    <p class="rebrand-text">
-      <span class="rebrand-kicker">Très prochainement</span>
-      <strong>Nasap3D devient Aptaprod</strong>
-      <span class="rebrand-sub">Même atelier, mêmes services : seul le nom change.</span>
-    </p>
+    <span class="rebrand-pill">Très prochainement</span>
+    <p class="rebrand-text">Nasap3D devient</p>
+    <img class="rebrand-logo" src="/assets/aptaprod-logo-bleu.svg" alt="Aptaprod" width="158" height="232" />
+    <p class="rebrand-sub">Même atelier, mêmes services.<br />Seul le nom change.</p>
   </aside>
 )}
 {!hidden && <style is:global>{`body{padding-bottom:var(--rebrand-h,128px)}`}</style>}
+{!hidden && <script is:inline>{`(function(){var b=document.querySelector('.rebrand');if(!b)return;function s(){document.body.style.paddingBottom=b.offsetHeight+'px'}s();addEventListener('resize',s);if(window.ResizeObserver)new ResizeObserver(s).observe(b)})()`}</script>}
 
 <style>
   .rebrand {
     --rebrand-h: 128px;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 90;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 28px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+    display: flex; align-items: center; justify-content: center; gap: 26px;
     min-height: var(--rebrand-h);
-    padding: 12px 56px 12px 28px;
-    background: #266a86;
-    color: #fff;
-    border-top: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 12px 64px 12px 28px;
+    background: #f3f1ec;
+    color: #161514;
+    border-top: 4px solid #ff5a3c;
     /* forme Aptaprod : rectangle a angle casse (coin haut-droit) */
     clip-path: polygon(0 0, calc(100% - 44px) 0, 100% 44px, 100% 100%, 0 100%);
     box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
     animation: rebrand-in 0.5s ease both;
+    font-family: "Inter", system-ui, sans-serif;
   }
+  .rebrand-pill { background: #ff5a3c; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; padding: 6px 12px; border-radius: 4px; white-space: nowrap; }
+  .rebrand-text { margin: 0; font-family: "Space Grotesk", "Inter", sans-serif; font-weight: 700; font-size: clamp(20px, 2.6vw, 32px); white-space: nowrap; }
   .rebrand-logo { height: 100px; width: auto; flex: none; }
-  .rebrand-text { margin: 0; display: grid; gap: 2px; font-family: "Inter", system-ui, sans-serif; text-align: left; }
-  .rebrand-kicker { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255, 255, 255, 0.75); }
-  .rebrand strong { font-family: "Space Grotesk", "Inter", sans-serif; font-size: clamp(22px, 3vw, 38px); line-height: 1.1; font-weight: 700; }
-  .rebrand-sub { font-size: 15px; color: rgba(255, 255, 255, 0.85); }
+  .rebrand-sub { margin: 0; font-size: 14px; line-height: 1.4; color: #4a4642; border-left: 3px solid #ff5a3c; padding-left: 14px; }
   @keyframes rebrand-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .rebrand { animation: none; } }
-  @media (max-width: 600px) {
-    .rebrand { --rebrand-h: 104px; gap: 14px; padding: 10px 40px 10px 16px; justify-content: flex-start; clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 0 100%); }
-    .rebrand-logo { height: 78px; }
-    .rebrand-kicker { font-size: 10px; }
-    .rebrand strong { font-size: 18px; }
+  @media (max-width: 720px) {
+    .rebrand { --rebrand-h: 96px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; justify-items: start; column-gap: 16px; row-gap: 6px; padding: 10px 40px 10px 16px; clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 0 100%); }
+    .rebrand-logo { grid-column: 1; grid-row: 1 / span 2; height: 72px; width: auto; }
+    .rebrand-pill { grid-column: 2; grid-row: 1; font-size: 10px; padding: 4px 8px; align-self: end; }
+    .rebrand-text { grid-column: 2; grid-row: 2; font-size: 18px; align-self: start; }
     .rebrand-sub { display: none; }
   }
 </style>
