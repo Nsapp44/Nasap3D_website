@@ -85,10 +85,6 @@ const jsonLd = {
     </script>
     <div class="hero-fade"></div>
     <div class="hero-content">
-      <p class="rebrand-banner" role="note">
-        <span class="rebrand-logo"><img src="/assets/aptaprod-a.svg" alt="" width="20" height="21" /></span>
-        <span><strong>Nasap3D devient Aptaprod</strong> très prochainement. Même atelier, même équipe, mêmes services.</span>
-      </p>
       <h1 class="hero-title">Impression 3D en France</h1>
       <p class="hero-slogan">As soon as possible. Sans compromis sur la qualité.</p>
       <div class="hero-subtitle">
@@ -280,19 +276,6 @@ const jsonLd = {
 </BaseLayout>
 
 <style>
-  .rebrand-banner {
-    display: inline-flex; align-items: center; gap: 12px; max-width: 100%;
-    margin: 0 auto 22px; padding: 9px 18px 9px 10px; text-align: left;
-    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 999px;
-    font: 400 14px/1.35 'Inter', sans-serif; color: rgba(255,255,255,0.8);
-    animation: rebrand-in 0.5s ease both;
-  }
-  .rebrand-banner strong { color: #fff; font-weight: 600; }
-  .rebrand-logo { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #fff; }
-  .rebrand-logo img { display: block; }
-  @keyframes rebrand-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .rebrand-banner { animation: none; } }
-  @media (max-width: 600px) { .rebrand-banner { border-radius: 16px; font-size: 13px; } }
   .hero-wrap {
     position: relative;
     overflow: hidden;
