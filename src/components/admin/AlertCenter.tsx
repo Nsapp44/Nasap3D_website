@@ -74,6 +74,21 @@ async function alertRequest<T>(method: string, path: string, body?: unknown): Pr
   }
 }
 
+// Alertes recalculées par le serveur (ex. « facture manquante ») : pas de ligne en base, donc la croix
+// les masque seulement sur ce navigateur. Les alertes de stock ne se suppriment jamais.
+const DISMISSED_STORAGE_KEY = "nasap-admin-alerts-dismissed";
+function readDismissed(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(DISMISSED_STORAGE_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function canDismiss(a: AlertDTO) {
+  return a.kind !== "BOX_STOCK_EMPTY";
+}
+
 function plural(n: number, one: string, many: string) {
   return n > 1 ? many : one;
 }
@@ -130,6 +145,27 @@ export default function AlertCenter({ onOpenOrder, onOpenTab }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const prevCount = useRef<number | null>(null);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  useEffect(() => setDismissed(readDismissed()), []);
+
+  async function dismiss(a: AlertDTO) {
+    if (a.source === "stored") {
+      const res = await alertRequest("PATCH", "/admin/alerts/" + encodeURIComponent(a.id ?? a.key), { action: "resolve" });
+      if (!res.ok) {
+        setResult(a.key, false, "Suppression impossible pour le moment.");
+        return;
+      }
+      setAlerts((list) => list.filter((x) => x.key !== a.key));
+    } else {
+      const next = [...readDismissed(), a.key].slice(-200);
+      try {
+        localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* stockage indisponible : masqué jusqu'au prochain chargement */
+      }
+      setDismissed(next);
+    }
+  }
 
   const load = useCallback(async () => {
     const res = await alertRequest<{ alerts?: AlertDTO[] }>("GET", "/admin/alerts");
@@ -161,8 +197,9 @@ export default function AlertCenter({ onOpenOrder, onOpenTab }: Props) {
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  const criticalCount = alerts.filter((a) => a.severity === "critical").length;
-  const total = alerts.length;
+  const visible = alerts.filter((x) => !dismissed.includes(x.key));
+  const criticalCount = visible.filter((a) => a.severity === "critical").length;
+  const total = visible.length;
 
   // Annonce du compteur seulement quand il change (pas au premier chargement).
   useEffect(() => {
@@ -470,7 +507,7 @@ export default function AlertCenter({ onOpenOrder, onOpenTab }: Props) {
                 </div>
               )}
               {!hasAny && !loadFailed && <div className="ac-empty">Aucune erreur à traiter. Tout est en ordre.</div>}
-              {alerts.map((a) => {
+              {visible.map((a) => {
                 const result = results[a.key];
                 const when = relativeTime(a.at);
                 return (
@@ -491,6 +528,11 @@ export default function AlertCenter({ onOpenOrder, onOpenTab }: Props) {
                         {a.detail && <div className="ac-detail">{a.detail}</div>}
                         {when && <div className="ac-when ac-when-below">{when}</div>}
                       </div>
+                      {canDismiss(a) && (
+                        <button type="button" className="ac-icon-btn ac-dismiss" aria-label="Supprimer cette notification" title="Supprimer" onClick={() => dismiss(a)}>
+                          <AlertIcon name="x" />
+                        </button>
+                      )}
                     </div>
                     <div className="ac-actions">{renderActions(a)}</div>
                     {manualFor === a.key && (
@@ -557,6 +599,8 @@ export default function AlertCenter({ onOpenOrder, onOpenTab }: Props) {
         .ac-card { border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: #201d1b; padding: 12px 12px 12px 14px; position: relative; flex: none; }
         .ac-card::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: #ff5a3c; }
         .ac-card.warn::before { background: #f0b35a; }
+        .ac-dismiss { width: 26px; height: 26px; margin: -4px -4px 0 0; }
+        .ac-dismiss svg { width: 14px; height: 14px; }
         .ac-card-top { display: flex; gap: 10px; align-items: flex-start; }
         .ac-type-ic { flex: none; width: 28px; height: 28px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,90,60,.14); color: #ff5a3c; }
         .ac-card.warn .ac-type-ic { background: rgba(240,179,90,.14); color: #f0b35a; }
