@@ -8,7 +8,7 @@ const hidden = path.startsWith("/reparer-piece-3d") || path.startsWith("/admin")
   <aside class="rebrand" role="note" aria-label="Nasap3D devient Aptaprod">
     <span class="rebrand-pill">Très prochainement</span>
     <p class="rebrand-text">Nasap3D devient</p>
-    <img class="rebrand-logo" src="/assets/aptaprod-logo-bleu.svg" alt="Aptaprod" width="158" height="232" />
+    <img class="rebrand-logo" src="/assets/aptaprod-logo-couleur.svg" alt="Aptaprod" width="149" height="221" />
     <p class="rebrand-sub">Même atelier, mêmes services.<br />Seul le nom change.</p>
   </aside>
 )}
@@ -22,26 +22,26 @@ const hidden = path.startsWith("/reparer-piece-3d") || path.startsWith("/admin")
     display: flex; align-items: center; justify-content: center; gap: 26px;
     min-height: var(--rebrand-h);
     padding: 12px 64px 12px 28px;
-    background: #f3f1ec;
+    background: #F6F3EE;
     color: #161514;
-    border-top: 4px solid #ff5a3c;
+    border-top: 4px solid #D35115;
     /* forme Aptaprod : rectangle a angle casse (coin haut-droit) */
     clip-path: polygon(0 0, calc(100% - 44px) 0, 100% 44px, 100% 100%, 0 100%);
     box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
     animation: rebrand-in 0.5s ease both;
     font-family: "Inter", system-ui, sans-serif;
   }
-  .rebrand-pill { background: #ff5a3c; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; padding: 6px 12px; border-radius: 4px; white-space: nowrap; }
+  .rebrand-pill { background: #D35115; color: #fff; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; padding: 6px 12px; border-radius: 4px; white-space: nowrap; }
   .rebrand-text { margin: 0; font-family: "Space Grotesk", "Inter", sans-serif; font-weight: 700; font-size: clamp(20px, 2.6vw, 32px); white-space: nowrap; }
   .rebrand-logo { height: 100px; width: auto; flex: none; }
-  .rebrand-sub { margin: 0; font-size: 14px; line-height: 1.4; color: #4a4642; border-left: 3px solid #ff5a3c; padding-left: 14px; }
+  .rebrand-sub { margin: 0; font-size: 14px; line-height: 1.4; color: #4a4642; border-left: 3px solid #D35115; padding-left: 14px; }
   @keyframes rebrand-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .rebrand { animation: none; } }
   @media (max-width: 720px) {
-    .rebrand { --rebrand-h: 96px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; justify-items: start; column-gap: 16px; row-gap: 6px; padding: 10px 40px 10px 16px; clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 0 100%); }
-    .rebrand-logo { grid-column: 1; grid-row: 1 / span 2; height: 72px; width: auto; }
-    .rebrand-pill { grid-column: 2; grid-row: 1; font-size: 10px; padding: 4px 8px; align-self: end; }
-    .rebrand-text { grid-column: 2; grid-row: 2; font-size: 18px; align-self: start; }
+    .rebrand { --rebrand-h: 96px; display: grid; grid-template-columns: auto auto; justify-content: start; grid-template-rows: auto auto; align-items: center; justify-items: start; column-gap: 16px; row-gap: 6px; padding: 10px 40px 10px 16px; clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 0 100%); }
+    .rebrand-logo { grid-column: 2; grid-row: 1 / span 2; height: 72px; width: auto; }
+    .rebrand-pill { grid-column: 1; grid-row: 1; font-size: 10px; padding: 4px 8px; align-self: end; }
+    .rebrand-text { grid-column: 1; grid-row: 2; font-size: 18px; align-self: start; }
     .rebrand-sub { display: none; }
   }
 </style>
