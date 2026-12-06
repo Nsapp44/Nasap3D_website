@@ -215,8 +215,13 @@ export default function QuoteBuilderTab() {
       ? discountTiers.filter((t) => t.pct === previewDiscountPct).reduce((min, t) => Math.min(min, t.minQty), Infinity)
       : null;
   const previewPreDiscountCents = parseEuros(priceDraft);
+  // Impression 3D : le prix saisi est UNITAIRE HT (avant remise) ; le total de la
+  // ligne = prix unitaire x quantite, puis remise quantite.
+  const previewQty = validQty ? quantity : 1;
   const previewNetCents =
-    previewPreDiscountCents !== null ? Math.round(previewPreDiscountCents * (1 - previewDiscountPct / 100)) : null;
+    previewPreDiscountCents !== null
+      ? Math.round(previewPreDiscountCents * previewQty * (1 - previewDiscountPct / 100))
+      : null;
 
   // Shared by both "+ Ajouter la prestation" and "Enregistrer les
   // modifications" — editingId (set by startEdit) decides whether this
@@ -231,7 +236,9 @@ export default function QuoteBuilderTab() {
     // maintenance/modélisation line always charges exactly what's typed, and
     // a free line charges exactly quantity × the typed unit price.
     const discountPct = service.isPrint ? discountForQty(quantity, discountTiers) : 0;
-    const priceCents = isCustom ? preDiscountCents * quantity : Math.round(preDiscountCents * (1 - discountPct / 100));
+    // Impression 3D : prix saisi = unitaire HT avant remise ; ligne = unitaire x quantite - remise.
+    const linePreDiscountCents = service.isPrint ? preDiscountCents * quantity : preDiscountCents;
+    const priceCents = isCustom ? preDiscountCents * quantity : Math.round(linePreDiscountCents * (1 - discountPct / 100));
 
     let detail: string | null = null;
     let materialLabel: string | undefined;
@@ -266,7 +273,7 @@ export default function QuoteBuilderTab() {
       note: !isCustom ? noteDraft.trim() || undefined : undefined,
       quantity: service.isPrint || isCustom ? quantity : undefined,
       discountPct: discountPct > 0 ? discountPct : undefined,
-      preDiscountCents: discountPct > 0 ? preDiscountCents : undefined,
+      preDiscountCents: discountPct > 0 ? linePreDiscountCents : undefined,
       detail: isCustom ? descDraft.trim() || null : detail,
       priceCents,
     };
@@ -311,7 +318,10 @@ export default function QuoteBuilderTab() {
     // Restores what was actually typed (pre-discount), not the already-
     // discounted priceCents — otherwise re-saving an edited discounted line
     // unchanged would apply the discount a second time on top of itself.
-    setPriceDraft(((item.unitCents ?? item.preDiscountCents ?? item.priceCents) / 100).toFixed(2).replace(".", ","));
+    const restoredCents = item.isPrint
+      ? Math.round((item.preDiscountCents ?? item.priceCents) / Math.max(1, item.quantity ?? 1))
+      : (item.unitCents ?? item.preDiscountCents ?? item.priceCents);
+    setPriceDraft((restoredCents / 100).toFixed(2).replace(".", ","));
     if (item.isPrint) {
       const material = materials.find((m) => m.label === item.materialLabel);
       setMaterialId(material?.id ?? "");
@@ -368,7 +378,9 @@ export default function QuoteBuilderTab() {
           material: it.isCustom ? it.detail : it.materialLabel,
           detail: it.isCustom ? null : it.detail,
           note: it.note,
-          unitPriceCents: it.unitCents,
+          unitPriceCents: it.isPrint
+            ? Math.round((it.preDiscountCents ?? it.priceCents) / Math.max(1, it.quantity ?? 1))
+            : it.unitCents,
           colorHex: it.colorHex,
           colorName: it.colorName,
           priceCents: it.priceCents,
@@ -530,7 +542,7 @@ export default function QuoteBuilderTab() {
           )}
 
           <div className="form-field">
-            <span className="field-label">{service.isPrint ? "Prix HT (avant remise)" : isCustom ? "Prix unitaire HT" : "Prix HT"}</span>
+            <span className="field-label">{service.isPrint ? "Prix unitaire HT (avant remise)" : isCustom ? "Prix unitaire HT" : "Prix HT"}</span>
             <input value={priceDraft} onChange={(e) => setPriceDraft(e.target.value)} className="field-input" placeholder="0,00 €" />
           </div>
         </div>

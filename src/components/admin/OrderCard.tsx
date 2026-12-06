@@ -1,3 +1,4 @@
+import { formatPhone } from "../../lib/formatPhone";
 import { useRef, useState } from "react";
 import { api, type ShippingBoxStock } from "../../lib/api-client";
 import type { AdminOrder } from "../../hooks/useAdminOrders";
@@ -426,7 +427,7 @@ export default function OrderCard({ order, onChanged, boxStock }: { order: Admin
         <div className="order-section">
           <div className="section-label">Retrait à l'atelier</div>
           <div className="section-text">
-            {order.recipientName} · {order.recipientPhone}
+            {order.recipientName} · {formatPhone(order.recipientPhone)}
           </div>
         </div>
       )}
@@ -435,7 +436,7 @@ export default function OrderCard({ order, onChanged, boxStock }: { order: Admin
         <div className="order-section">
           <div className="section-label">Livraison — {order.shippingLabel}</div>
           <div className="section-text">
-            {order.recipientName} · {order.recipientPhone}
+            {order.recipientName} · {formatPhone(order.recipientPhone)}
             <br />
             {order.recipientAddress}, {order.recipientZipcode} {order.recipientCity}, {order.recipientCountry}
           </div>

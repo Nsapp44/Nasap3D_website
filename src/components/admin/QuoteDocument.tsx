@@ -142,7 +142,7 @@ export function QuoteDocument({ data }: { data: QuotePdfData }) {
                 <Text style={styles.priceValue}>{eur(item.priceCents)}</Text>
                 {item.unitPriceCents !== undefined && item.quantity && item.quantity > 1 ? (
                   <Text style={styles.discountLine}>
-                    {item.quantity} × {eur(item.unitPriceCents)}
+                    Prix unitaire {eur(item.unitPriceCents)}{withVat ? " HT" : ""} × {item.quantity} · total ci-dessus
                   </Text>
                 ) : null}
               </View>
